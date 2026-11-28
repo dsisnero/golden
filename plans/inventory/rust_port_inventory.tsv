@@ -380,9 +380,9 @@ insta/src/redaction.rs::method::Selector<'a>.selector_is_match	method	ported	src
 insta/src/redaction.rs::method::SelectorParseError.column	method	skipped	-	malformed selectors raise ArgumentError
 insta/src/runtime.rs::class::AutoName	class	ported	src/golden.cr::macro::assert_snapshot	auto naming from class and method
 insta/src/runtime.rs::class::BinarySnapshotValue	class	ported	src/golden.cr::macro::assert_binary_snapshot	base64 binary snapshots
-insta/src/runtime.rs::class::InlineValue	class	partial	src/golden.cr::method::Golden.assert_inline	String inline values only
-insta/src/runtime.rs::class::SnapshotAssertionContext	class	partial	src/golden.cr::method::Golden.require_equal	single-pass assertion runtime
-insta/src/runtime.rs::class::SnapshotValue	class	partial	src/golden.cr::method::Golden.require_equal	values are String or Bytes
+insta/src/runtime.rs::class::InlineValue	class	skipped	-	inline snapshots are text-only
+insta/src/runtime.rs::class::SnapshotAssertionContext	class	ported	src/golden.cr::method::Golden.require_equal	single-pass assertion runtime in require_equal
+insta/src/runtime.rs::class::SnapshotValue	class	ported	src/golden.cr::method::Golden.require_equal	values are String or Bytes
 insta/src/runtime.rs::function::add_suffix_to_snapshot_name	function	ported	src/golden.cr::method::Golden.require_equal	name composition in require_equal
 insta/src/runtime.rs::function::allow_duplicates	function	ported	src/golden.cr::method::Golden.allow_duplicates?	Golden.allow_duplicates?
 insta/src/runtime.rs::function::assert_snapshot	function	ported	src/golden.cr::macro::assert_snapshot	Golden.assert_snapshot
@@ -395,13 +395,13 @@ insta/src/runtime.rs::function::record_snapshot_duplicate	function	ported	src/go
 insta/src/runtime.rs::function::with_allow_duplicates	function	ported	src/golden.cr::method::Golden.allow_duplicates	Golden.allow_duplicates block
 insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.cleanup_passing	method	ported	src/golden.cr::method::Golden.handle_pending	stale pending files are removed when content matches
 insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.cleanup_previous_pending_binary_snapshots	method	skipped	-	binary snapshots are base64 text with no .new.* variants
-insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.finalize	method	partial	src/golden.cr::method::Golden.require_equal	single-pass assertion runtime
+insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.finalize	method	ported	src/golden.cr::method::Golden.require_equal	finalization folded into require_equal
 insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.localize_path	method	skipped	-	cargo workspace path helper
-insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.new_snapshot	method	partial	src/golden.cr::method::Golden.handle_unseen	first-run staging
-insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.prepare	method	partial	src/golden.cr::method::Golden.require_equal	single-pass assertion runtime
+insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.new_snapshot	method	ported	src/golden.cr::method::Golden.handle_unseen	first-run staging in handle_unseen
+insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.prepare	method	ported	src/golden.cr::method::Golden.require_equal	path and name resolution in require_equal
 insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.print_snapshot_info	method	ported	src/golden.cr::method::Golden.snapshot_summary	summary with expression, description and info printed before mismatch diffs
-insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.update_snapshot	method	partial	src/golden.cr::method::Golden.handle_pending	pending staging
-insta/src/runtime.rs::method::SnapshotValue<'a>.from	method	partial	src/golden.cr::method::Golden.require_equal	values are String or Bytes
+insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.update_snapshot	method	ported	src/golden.cr::method::Golden.handle_pending	pending staging in handle_pending
+insta/src/runtime.rs::method::SnapshotValue<'a>.from	method	ported	src/golden.cr::method::Golden.require_equal	values are String or Bytes
 insta/src/serialization.rs::class::Pretty	class	skipped	-	Crystal stdlib JSON and YAML replace the content serializer
 insta/src/serialization.rs::class::SerializationFormat	class	skipped	-	Crystal stdlib JSON and YAML replace the content serializer
 insta/src/serialization.rs::class::SnapshotLocation	class	skipped	-	Crystal stdlib JSON and YAML replace the content serializer
@@ -487,7 +487,7 @@ insta/src/settings.rs::method::Settings.with	method	ported	src/golden.cr::method
 insta/src/settings.rs::method::SettingsBindDropGuard.drop	method	skipped	-	async settings binding is not ported
 insta/src/snapshot.rs::class::MetaData	class	ported	src/golden.cr::method::Golden.write_metadata	name, created_at and line sidecar
 insta/src/snapshot.rs::class::PendingInlineSnapshot	class	ported	src/golden.cr::class::InlineSnapshotPending	registry plus line-based source patcher
-insta/src/snapshot.rs::class::Snapshot	class	partial	src/golden.cr::method::Golden.require_equal	file-based; no Snapshot object
+insta/src/snapshot.rs::class::Snapshot	class	skipped	-	file-based; no Snapshot object
 insta/src/snapshot.rs::class::SnapshotContents	class	skipped	-	content model collapsed to String or Bytes
 insta/src/snapshot.rs::class::SnapshotKind	class	skipped	-	content model collapsed to String or Bytes
 insta/src/snapshot.rs::class::TextSnapshotContents	class	skipped	-	content model collapsed to String or Bytes
@@ -521,11 +521,11 @@ insta/src/snapshot.rs::method::Snapshot.as_content	method	skipped	-	content mode
 insta/src/snapshot.rs::method::Snapshot.as_text	method	skipped	-	content model collapsed to String or Bytes
 insta/src/snapshot.rs::method::Snapshot.build_binary_path	method	skipped	-	content-only .golden files; binary payloads stay base64 with no sidecar data file
 insta/src/snapshot.rs::method::Snapshot.contents	method	skipped	-	content model collapsed to String or Bytes
-insta/src/snapshot.rs::method::Snapshot.from_components	method	partial	src/golden.cr::method::Golden.write_file	atomic file writes
+insta/src/snapshot.rs::method::Snapshot.from_components	method	skipped	-	content and meta sidecar written directly
 insta/src/snapshot.rs::method::Snapshot.from_content	method	skipped	-	content model collapsed to String or Bytes
 insta/src/snapshot.rs::method::Snapshot.from_file	method	ported	src/golden.cr::method::Golden.show_snapshot	Golden.show_snapshot
 insta/src/snapshot.rs::method::Snapshot.metadata	method	ported	src/golden.cr::method::Golden.snapshot_metadata	meta sidecar reads
-insta/src/snapshot.rs::method::Snapshot.module_name	method	partial	src/golden.cr::method::Golden.group=	group prefix is user-set
+insta/src/snapshot.rs::method::Snapshot.module_name	method	skipped	-	name comes from the macro module or Golden.group
 insta/src/snapshot.rs::method::Snapshot.save	method	ported	src/golden.cr::method::Golden.write_file	atomic file writes
 insta/src/snapshot.rs::method::Snapshot.save_new	method	ported	src/golden.cr::method::Golden.handle_pending	pending staging
 insta/src/snapshot.rs::method::Snapshot.save_with_metadata	method	ported	src/golden.cr::method::Golden.write_metadata	meta sidecar writes

@@ -2,16 +2,9 @@
 
 ## Where we are
 
-- **Current focus:** Phase 6.13 — ledger hygiene for internal-shape rows.
+- **Current focus:** release chores — the parity backlog is complete.
 - **Next up (in order):**
-  1. **6.13 Ledger hygiene for internal-shape rows.** No new behavior:
-     reclassify `SnapshotAssertionContext*`, `SnapshotValue*`, `InlineValue`,
-     `Snapshot`, `Snapshot.from_components`, and `Snapshot.module_name` as
-     `ported`/`skipped` with a one-line rationale (single-pass function API,
-     String/Bytes values, content-only files, user-set group prefix) so
-     `partial` reaches 0. Add the shape divergence to **Intentional
-     divergences**, rerun `make inventory`, refresh counts here.
-  2. **Release chores.** `shard.yml` and `Golden::VERSION` still say `0.2.0`
+  1. **Release chores.** `shard.yml` and `Golden::VERSION` still say `0.2.0`
      while `CHANGELOG.md` describes `0.3.0`: bump both, cut the changelog
      section, tag, publish.
 - **Status by area:**
@@ -51,11 +44,13 @@
     mutex-guarded stack, and every runtime read plus `add_*`/`clear_*`/`dir=`
     mutations go through `Golden.settings`; fibers without a binding see the
     global settings
+  - Ledger hygiene (Phase 6.13): complete — internal-shape rows reclassified
+    with rationales; no `partial` rows remain
   - Inline snapshots (Phase 4.1): complete — 4.1a–4.1e done; assertions record
     pendings, the CLI and review TUI patch source on accept, and reject/skip
     drop or keep registry entries without touching source
-  - Rust parity inventory: 554 rows (129 `ported`, 11 `partial`,
-    0 `missing`, 414 `skipped`)
+  - Rust parity inventory: 554 rows (136 `ported`, 0 `partial`,
+    0 `missing`, 418 `skipped`)
   - Ruby ledger: not tracked (`vendor/insta-ruby` is a reference only)
 - **Scoping notes / gotchas:**
   - Upstream pins: `vendor/insta` `1.48.0` (`3d62572`), `vendor/insta-ruby`
@@ -63,7 +58,7 @@
     and is not a parity target.
   - Ledger scope is `insta/src,insta/tests` with `tree-sitter` discovery. Keep
     that scope/parser or every id churns.
-  - 414 rows are `skipped` because they are insta's content/serialization
+  - 418 rows are `skipped` because they are insta's content/serialization
     engine (vendored YAML parser, content scanner/emitter), cargo/nextest
     workspace internals, or deliberate divergences (strict match, binary
     sidecar data files); Crystal replaces those with stdlib or does not expose
@@ -85,10 +80,11 @@
 - **Resume gate:** `make lint && make test && make inventory` (expected: 292
   examples, 554 ledger rows, `PARITY_DISCOVERY_BACKEND=chiasmus-tree-sitter`),
   then `make format-check`.
-- **Last commit:** fiber-local settings binding (6.12), on top of the info
-  block in the snapshot summary (6.11), snapshot summary on mismatch (6.10),
-  redaction key traversal (6.9), unreferenced policy (6.8), end-of-run reporter
-  (5.2), pending directory (6.7), and inline review TUI (4.1e).
+- **Last commit:** ledger hygiene for internal-shape rows (6.13), on top of
+  fiber-local settings (6.12), the summary info block (6.11), snapshot summary
+  on mismatch (6.10), redaction key traversal (6.9), unreferenced policy (6.8),
+  end-of-run reporter (5.2), pending directory (6.7), and inline review TUI
+  (4.1e).
 - **Gates:** `make lint` pass; `make test` pass (292 examples); `make inventory`
   pass (554 items tracked, tree-sitter backend).
 
@@ -104,11 +100,11 @@ display, source context, inline word-level highlighting), and the end-of-run
 pending report matches insta-ruby's suite hooks.
 
 The Rust ledger now measures symbol-level parity: 554 scoped declarations, of
-which 129 are `ported`, 11 `partial`, 0 `missing`, and 414 `skipped` (insta's
+which 136 are `ported`, 0 `partial`, 0 `missing`, and 418 `skipped` (insta's
 content/serialization engine, cargo internals, and documented divergences).
-Phases 1–5 and 6.1–6.12 are complete. Remaining work is the 6.13 backlog in
-**Where we are**, which closes the 11 `partial` rows, followed by the release
-chores.
+Phases 1–5 and 6.1–6.13 are complete, so every scoped Rust declaration is
+now `ported` or `skipped`. The only remaining item is the release chores
+listed in **Where we are**.
 
 ---
 
@@ -492,13 +488,15 @@ group of `missing`/`partial` rows and must update those rows in the same commit.
       `dir=` route through the getter, so interleaved fibers cannot observe or
       mutate each other's overrides (`settings.rs::Settings.bind`,
       `clone_current`).
-- [ ] **6.13 Ledger hygiene for internal-shape rows** — reclassify
-      `SnapshotAssertionContext*`, `SnapshotValue*`, `InlineValue`,
-      `Snapshot`, `Snapshot.from_components`, and `Snapshot.module_name` as
-      `ported`/`skipped` with a one-line rationale (single-pass function API,
-      String/Bytes values, content-only `.golden` files, user-set group
-      prefix) so `partial` reaches 0. Document the shape divergence under
-      **Intentional divergences** and refresh the counts.
+- [x] **6.13 Ledger hygiene for internal-shape rows** — no behavior change:
+      `SnapshotAssertionContext*` and `SnapshotValue*` are `ported` (the
+      single-pass assertion runtime folded into `require_equal` /
+      `handle_pending` / `handle_unseen`, with String/Bytes values), while
+      `InlineValue` (text-only inline snapshots), `Snapshot` (no object graph),
+      `Snapshot.from_components` (contents and meta written directly), and
+      `Snapshot.module_name` (name comes from the macro module or
+      `Golden.group`) are `skipped`. No `partial` rows remain; the shape
+      divergence is documented below.
 
 ---
 
@@ -530,7 +528,7 @@ group of `missing`/`partial` rows and must update those rows in the same commit.
 | 6.10  | Snapshot summary on mismatch | Medium | Small | ✅ Done |
 | 6.11  | Info block in the summary | Medium | Small | ✅ Done |
 | 6.12  | Fiber-local settings binding | Medium | Medium | ✅ Done |
-| 6.13  | Ledger hygiene (internal shapes) | Low | Small | ⬜ Planned |
+| 6.13  | Ledger hygiene (internal shapes) | Low | Small | ✅ Done |
 
 ## Intentional divergences
 
@@ -606,4 +604,13 @@ group of `missing`/`partial` rows and must update those rows in the same commit.
   the binding and sees the global settings, matching a Rust `thread::spawn`
   inside `Settings::bind`, and `Golden.settings=` replaces the global fallback
   rather than a binding.
+- **There is no `Snapshot` / `SnapshotValue` object graph.** Upstream models an
+  assertion as `SnapshotAssertionContext` around a `Snapshot` with
+  `SnapshotValue` / `InlineValue` contents; Golden runs a single
+  `require_equal` pass over `String` / `Bytes` and keeps metadata in a sidecar.
+  The ledger reflects that: context/value behavior is `ported` into the function
+  API, while the object-graph rows (`Snapshot`, `Snapshot.from_components`,
+  `Snapshot.module_name`) and binary inline values are `skipped`. Snapshot
+  names are not derived from the file; they come from the macro's module name
+  or an explicit `Golden.group` prefix.
 
