@@ -1,12 +1,45 @@
 # golden
 
-A Crystal shard for golden file (snapshot) testing, inspired by
-[insta](https://github.com/mitsuhiko/insta) and ported from
-[charmbracelet/x/exp/golden](https://github.com/charmbracelet/x/tree/main/exp/golden).
+Golden-file (snapshot) testing for Crystal, with an interactive review TUI and
+a CLI. The parity contract is the Rust [insta](https://github.com/mitsuhiko/insta)
+crate, with [insta-ruby](https://github.com/marcoroth/insta-ruby) as a secondary
+reference; the original API was inspired by Charm's Go
+[`x/exp/golden`](https://github.com/charmbracelet/x/tree/main/exp/golden).
 
-Golden files contain the expected output of your tests. When you run your tests,
-the output is compared against the golden file. If they match, the test passes.
-If they don't, a diff is shown.
+## What it does
+
+Snapshot tests (also called approval tests) assert a test's output against a
+reference value — the snapshot — instead of a literal written by hand. Golden:
+
+- writes accepted output to `*.golden` files under `testdata/`,
+- stages differences as pending `*.golden.new` files instead of overwriting the
+  baseline,
+- fails with a diff plus a snapshot summary (`Snapshot file`, `Snapshot`,
+  `Source: path:line`, `Input file`, `Expression:`, description, and info),
+- reviews pendings in a TUI or CLI without re-running the tests,
+- records metadata in `.golden.meta` sidecars and supports inline snapshots.
+
+Golden files contain the expected output of your tests. When you run your
+tests, the output is compared against the golden file. If they match, the test
+passes. If they don't, a diff is shown and a pending snapshot is staged for
+review.
+
+Reach for snapshots when the expected value is large, changes often, or is
+tedious to construct: full JSON API responses, rendered views and HTML,
+compiler or CLI output, generated code, error messages, and large report
+structures. For a single value (a status code, an ID, a boolean), a focused
+spec assertion is clearer.
+
+The typical loop:
+
+1. Call `Golden.assert_snapshot("users/index", output)` in a spec.
+2. `crystal spec` fails and writes `testdata/users/index.golden.new`.
+3. `golden review` accepts it (or `golden reject` discards it).
+4. The next run passes; later output changes fail with a diff and repeat.
+
+Read the [Snapshot Testing Guide](docs/guide.md) for the concepts, the full
+workflow (including CI and bulk updates), and what Golden deliberately does
+differently from insta.
 
 ## Installation
 
@@ -89,7 +122,7 @@ Golden.settings.update_mode = Golden::UpdateMode::Always
 # Never update — fail hard on mismatch
 Golden.settings.update_mode = Golden::UpdateMode::No
 
-# Create .golden.new only if no golden file exists
+# Always stage .golden.new instead of writing baselines (even in CI)
 Golden.settings.update_mode = Golden::UpdateMode::New
 
 # Create golden on first run, .golden.new on mismatch
@@ -149,6 +182,11 @@ Golden.with_settings(update_mode: Golden::UpdateMode::No, dir: "spec/testdata") 
 end
 # Settings restored after block
 ```
+
+Settings are bound to the current fiber, mirroring insta's per-thread
+`Settings::bind`: interleaved fibers keep their own `dir`, filters, redactions,
+update mode, and other overrides, and a fiber without a binding sees the global
+settings. `Golden.allow_duplicates` uses the same mechanism.
 
 ### Group Prefix
 
@@ -365,7 +403,7 @@ Golden.configure_with(".golden.yml")
 
 ### Force Pass Mode
 
-Skip test failures for new snapshots (writes `.golden.new` instead):
+Stage snapshots without failing the run (pending modes only):
 
 ```bash
 GOLDEN_FORCE_PASS=1 crystal spec
@@ -461,14 +499,15 @@ Golden.settings.has_info?      # => false after remove_info
 
 ## How It Works
 
-1. `Golden.require_equal` looks for `#{dir}/#{name}.golden`
+1. `Golden.require_equal` looks for `#{dir}/#{group}/#{name}.golden`
 2. If the golden file doesn't exist (or update mode says so), a pending
    `.golden.new` is created
-3. On comparison, output is processed through redactions → filters, then compared
+3. Output is normalized, stripped of ANSI codes (when enabled), redacted, then
+   filtered, and finally passed through the configured serializer
 4. Custom comparators can override the default equality check
 5. On mismatch, the error starts with the snapshot summary
-   (`Snapshot file`, `Snapshot`, `Source: path:line`, `Input file`) followed
-   by a unified diff
+   (`Snapshot file`, `Snapshot`, `Source: path:line`, `Input file`,
+   `Expression:`, description, and info) followed by a unified diff
 
 ## Development
 
@@ -478,11 +517,17 @@ make format         # crystal tool format src spec examples
 make lint           # ameba src spec examples
 make test           # crystal spec
 make test-examples  # crystal spec examples
+make test-review    # crystal spec && golden review
 GOLDEN_UPDATE=1 crystal spec   # rewrite baselines
 ```
 
+See [docs/development.md](docs/development.md) for the repository layout,
+upstream pins, and parity inventory workflow.
+
 ## Documentation
 
+- [Snapshot Testing Guide](docs/guide.md) — concepts, workflow, snapshot files,
+  update modes, CI, environment variables, and differences from insta
 - [Resuming work](docs/resuming.md) — start here for a new session
 - [Architecture](docs/architecture.md) — modules and snapshot lifecycle
 - [Development](docs/development.md) — upstream pins, repo layout, parity work
@@ -490,6 +535,7 @@ GOLDEN_UPDATE=1 crystal spec   # rewrite baselines
 - [Testing](docs/testing.md)
 - [PR Workflow](docs/pr-workflow.md)
 - [Parity plan](plans/parity.md)
+- [Inline snapshot design](plans/inline-snapshots.md)
 
 ## License
 

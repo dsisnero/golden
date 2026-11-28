@@ -23,10 +23,11 @@ back to a known-good state.
   ```
 
   The ledger baseline is `mitsuhiko/insta 1.48.0` scoped to `insta/src` and
-  `insta/tests`. Current shape: 125 ported, 15 partial, 0 missing, 414 skipped.
+  `insta/tests`. Current shape: 136 ported, 0 partial, 0 missing, 418 skipped.
   `skipped` rows are insta's content/serialization engine, cargo internals, and
-  documented divergences; `partial` rows are the remaining backlog (Phase
-  6.11–6.13 in `plans/parity.md`).
+  documented divergences; no `partial` backlog remains. The next work is
+  whatever the **Where we are** block names (releases, upstream bumps, or new
+  features).
 
 ## 2. Confirm the working tree
 
@@ -35,8 +36,9 @@ git log --oneline -10
 git status
 ```
 
-The last commit should be the previous feature (`port: ...`), committed
-atomically. If the tree is dirty, finish or stash before starting.
+The last commit should be the previous completed change (`port:`, `docs:`, or
+`chore:`), committed atomically. If the tree is dirty, finish or stash before
+starting.
 
 ## 3. Confirm a clean baseline
 
@@ -56,8 +58,9 @@ and that its reported backend matches the ledger policy in `AGENTS.md`; inspect
 
 ## 4. Pick the next feature
 
-Take the first unchecked item in the **Next up** list (or the next `[ ]` item in
-the current phase). For each feature:
+Take the first item in the **Next up** list. With the parity backlog complete
+(as of `0.3.1`) that is usually an upstream refresh or a GitHub issue; open one
+rather than leaving a TODO. For each feature:
 
 1. Read the upstream source under `vendor/insta` and the nearest upstream
    tests. Use `vendor/insta-ruby` when the Ruby behavior differs and matters.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-11-28)
 
 ### Added
 - `.golden.meta` sidecars now record `source_file` (relative to the project
@@ -95,6 +95,19 @@
   `GOLDEN_SNAPSHOT_REFERENCES_FILE` (or `INSTA_SNAPSHOT_REFERENCES_FILE`) so
   unreferenced detection works across processes; the file is removed after
   handling
+
+### Documentation
+- new [Snapshot Testing Guide](docs/guide.md) adapted from insta's crate
+  documentation and insta-ruby's README, linked from the README and `AGENTS.md`
+- public `Golden` methods and `Golden::Settings` properties now carry doc
+  comments modelled on the upstream documentation; the README explains what the
+  shard does and links the guide
+
+### Fixed
+- `shard.yml` and `Golden::VERSION` now report the released version. The
+  `v0.3.0` tag was cut while both files still said `0.2.0`, so `0.3.1` aligns
+  the declared version with the tag and includes the parity work released
+  after it.
 
 ## 0.3.0 (2026-07-19)
 

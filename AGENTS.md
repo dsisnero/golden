@@ -32,6 +32,7 @@ make clean          # remove temp/, .crystal-cache/, bin/golden, AppleDouble fil
 
 ## Docs
 
+- [Snapshot Testing Guide](docs/guide.md) — user concepts ported from upstream
 - [Resuming work](docs/resuming.md)
 - [Architecture](docs/architecture.md)
 - [Development](docs/development.md)

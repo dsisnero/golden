@@ -16,7 +16,8 @@ src/golden_cli.cr     binary entry point (shard.yml target: golden)
 examples/             runnable example specs
 spec/                 characterization specs mirroring upstream behavior
 testdata/             committed fixtures used by the specs
-plans/                parity plan and (future) inventory ledgers
+docs/                 user guide, architecture, testing, and parity notes
+plans/                parity plan and inventory ledgers
 vendor/insta          Rust upstream (git submodule, pinned)
 vendor/insta-ruby     Ruby upstream reference (git submodule, pinned)
 ```
@@ -24,17 +25,19 @@ vendor/insta-ruby     Ruby upstream reference (git submodule, pinned)
 ## Snapshot lifecycle
 
 A snapshot name resolves to `#{dir}/#{group}/#{name}.golden` where `dir`
-defaults to `testdata`. Three sibling artifacts exist:
+defaults to `testdata`. Several sibling artifacts exist:
 
 | Path | Meaning |
 | --- | --- |
-| `<name>.golden` | accepted baseline |
+| `<name>.golden` | accepted baseline (content only) |
 | `<name>.golden.new` | pending candidate written on mismatch |
-| `<name>.golden.meta` | JSON sidecar: `name`, `created_at`, `line` |
+| `<name>.golden.meta` | JSON metadata sidecar: `name`, `created_at`, `line`, and optional `source_file`, `expression`, `description`, `info`, `input_file` |
+| `<name>.golden.new.meta` | metadata staged with a pending candidate |
 
 `Golden.require_equal` is the single write path used by all macros. It:
 
-1. runs the output through path redactions (JSON), redactions, then filters;
+1. normalizes the output, then runs it through ANSI stripping (when enabled),
+   redactions, and filters;
 
 2. applies the serializer for the current settings, if any;
 
@@ -44,13 +47,15 @@ defaults to `testdata`. Three sibling artifacts exist:
    | --- | --- |
    | `Always` | overwrite `.golden` |
    | `No` | strict compare, raise on mismatch |
-   | `New` | write `.golden.new` only when no baseline exists |
+   | `New` | stage `.golden.new` on missing or differing output, regardless of CI |
    | `Unseen` | `.golden` on first run, `.golden.new` on mismatch |
-   | `Auto` | strict in CI (`CI=true`, `TF_BUILD`), otherwise `Unseen`-style staging |
+   | `Auto` | strict in CI (`CI=true`, `TF_BUILD`), otherwise `New`-style staging |
 
 4. compares with the configured `Comparator` (default exact string equality);
 
-5. on mismatch raises with a unified diff unless `GOLDEN_FORCE_PASS=1`.
+5. on mismatch raises with the snapshot summary (file, name, source, input
+   file, expression, description, and info) followed by a unified diff, unless
+   `GOLDEN_FORCE_PASS=1`.
 
 When `GOLDEN_PENDING_DIR` (or `INSTA_PENDING_DIR`) is set, step 3 writes the
 pending candidate under that directory instead, at the snapshot's path
@@ -68,17 +73,32 @@ status change), runs at most once, and is disabled with
 `GOLDEN_REPORT_PENDING=0`.
 
 Snapshot assertions also append each touched file to
-`GOLDEN_SNAPSHOT_REFERENCES_FILE` (with `INSTA_SNAPSHOT_REFERENCES_FILE` as a
-fallback), the protocol cargo-insta uses to find files no test referenced. The
-same end-of-run hook applies `Golden.unreferenced`
-(`auto`/`reject`/`delete`/`warn`/`ignore`, default `ignore`) after reporting:
-`delete` removes the snapshot and its metadata sidecar, `reject` raises
-`Golden::UnreferencedSnapshotsError` so the runner exits non-zero, and the
-references file is removed afterwards.
+`GOLDEN_SNAPSHOT_REFERENCES_FILE` when it is set (with
+`INSTA_SNAPSHOT_REFERENCES_FILE` as a fallback), the protocol cargo-insta uses
+to find files no test referenced. The same end-of-run hook applies
+`Golden.unreferenced` (`auto`/`reject`/`delete`/`warn`/`ignore`, default
+`ignore`) after reporting: `delete` removes the snapshot and its metadata
+sidecar, `reject` raises `Golden::UnreferencedSnapshotsError` so the runner
+exits non-zero, and the references file is removed afterwards.
 
 Writes are atomic: content goes to a temporary file in the target directory and
 is then renamed over the destination, so an interrupted run cannot leave a
 partially written baseline.
+
+## Settings
+
+`Golden::Settings` is a plain object holding the update mode, snapshot dir,
+filters, redactions, comparator, serializer, metadata fields, and naming flags.
+One instance is the global fallback; `with_settings` and `allow_duplicates`
+clone the effective settings, push the clone onto a per-fiber stack keyed by
+`Fiber#object_id`, and pop it in `ensure`. The stack is mutex-guarded because
+Crystal fibers may run on several threads. Every runtime read and every mutator
+(`add_filter`, `add_redaction`, `add_path_redaction`, `clear_*`, `remove_*`,
+`dir=`, `update=`) goes through `Golden.settings`, so scoped overrides cannot
+leak between fibers. `Golden.settings=` replaces only the global fallback.
+Upstream keeps settings in thread-local storage; the fiber binding is the
+documented analogue (see
+[../plans/parity.md](../plans/parity.md#intentional-divergences)).
 
 ## Review TUI
 

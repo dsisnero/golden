@@ -4,14 +4,35 @@ require "set"
 require "similar"
 require "yaml"
 
+# Golden-file (snapshot) testing for Crystal.
+#
+# Snapshot tests assert a value against a reference value stored in a file (the
+# snapshot). Unlike a plain equality assertion, the reference is managed for
+# you: a mismatch stages a `.golden.new` candidate and shows a diff, and a
+# separate review step accepts or rejects the change. See `docs/guide.md` for
+# the workflow and `vendor/insta/insta/src/lib.rs` for the upstream description
+# this contract follows.
+#
+# ```
+# Golden.assert_snapshot("users/index", rendered)
+# ```
 module Golden
-  VERSION = "0.2.0"
+  VERSION = "0.3.1"
 
+  # How assertions interact with stored snapshots. Mirrors insta's
+  # `INSTA_UPDATE` modes (`vendor/insta/insta/src/lib.rs`, "Updating
+  # snapshots"), with Golden's file layout.
   enum UpdateMode
+    # Strict comparison in CI, pending candidates locally. The default.
     Auto
+    # Overwrite baselines without comparing (bulk update).
     Always
+    # Never write; fail on a mismatch or a missing baseline.
     No
+    # Stage a pending candidate when the baseline is missing or differs.
     New
+    # Accept previously unseen snapshots directly; stage differences to
+    # existing baselines.
     Unseen
   end
 
@@ -147,10 +168,12 @@ module Golden
 
   @@serializers = {} of Symbol => String -> String
 
+  # Registers a named output transform used by `Settings#serializer`.
   def self.register_serializer(name : Symbol, serializer : String -> String)
     @@serializers[name] = serializer
   end
 
+  # Applies the named serializer; raises when the name is unknown.
   def self.serialize(value : String, name : Symbol) : String
     if s = @@serializers[name]?
       s.call(value)
@@ -188,24 +211,48 @@ module Golden
     end
   end
 
+  # Settings for assertions. Reads and writes always go through
+  # `Golden.settings`, which returns the innermost instance bound to the current
+  # fiber by `Golden.with_settings` / `Golden.allow_duplicates`; the `@@settings`
+  # instance is only the fallback. This mirrors insta's thread-local
+  # `CURRENT_SETTINGS` (`vendor/insta/insta/src/settings.rs`).
   class Settings
+    # Effective update mode for assertions (`Auto` by default).
     property update_mode : UpdateMode
+    # Directory holding golden files, defaults to `testdata`.
     property dir : String
+    # Text transforms applied after redactions.
     property filters : Array(String -> String)
+    # Regex replacements applied to the snapshot text.
     property redactions : Array(Redaction)
+    # JSON path replacements applied by the JSON/YAML macros.
     property path_redactions : Array(PathRedaction)
+    # Optional comparison strategy; `nil` means exact equality.
     property comparator : Comparator?
+    # Named serializer applied after filters.
     property serializer : Symbol?
+    # Optional human-readable description stored in the meta sidecar.
     property description : String?
+    # Optional free-form info stored in the meta sidecar.
     property info : String?
+    # Optional input reference stored in the meta sidecar.
     property input_file : String?
+    # Keeps the macro-captured expression out of the meta sidecar.
     property? omit_expression : Bool
+    # Removes ANSI CSI sequences before redactions and filters.
     property? strip_ansi_escape_codes : Bool
+    # Sorts JSON object keys in `assert_json_snapshot` output.
     property? sort_maps : Bool
+    # Selector limiting `sort_maps` to the matched JSON objects.
     property sort_selector : String?
+    # Lets `glob_snapshots` match zero files instead of raising.
     property? allow_empty_glob : Bool
+    # Suffix appended to snapshot names as `name@suffix`.
     property snapshot_suffix : String
+    # Prefixes snapshot names with the macro's module (`Module/name`).
+    # Defaults to `false` here; upstream insta defaults to `true`.
     property? prepend_module_to_snapshot : Bool
+    # Allows repeated assertions with the same name while a block is active.
     property? allow_duplicates : Bool
 
     def initialize(@update_mode = UpdateMode::Auto, @dir = "testdata",
@@ -235,13 +282,16 @@ module Golden
   @@bound_settings_lock = Mutex.new
   @@duplicate_snapshots = {} of String => String
 
-  # Post-run policy for snapshot files no assertion referenced.
+  # Global fallback for the unreferenced policy (see `Golden.unreferenced`).
   @@unreferenced = UnreferencedMode::Ignore
 
+  # Post-run policy for snapshot files no assertion referenced
+  # (`cargo insta test --unreferenced`, default `Ignore`).
   def self.unreferenced : UnreferencedMode
     @@unreferenced
   end
 
+  # Sets the post-run policy for unreferenced snapshot files.
   def self.unreferenced=(mode : UnreferencedMode)
     @@unreferenced = mode
   end
@@ -297,6 +347,9 @@ module Golden
     s
   end
 
+  # Runs the block with a clone of the current settings bound to this
+  # fiber. The clone is popped afterwards, even on exceptions, so overrides
+  # never leak between fibers.
   def self.with_settings(update_mode : UpdateMode? = nil, dir : String? = nil, serializer : Symbol? = nil,
                          description : String? = nil, info : String? = nil,
                          input_file : String? = nil, omit_expression : Bool? = nil,
@@ -356,10 +409,13 @@ module Golden
     end
   end
 
+  # True while an `allow_duplicates` block is active on this fiber.
   def self.allow_duplicates? : Bool
     settings.allow_duplicates?
   end
 
+  # Registers a filter that rewrites the snapshot text before comparison.
+  # Filters run after redactions (upstream's `filters` feature).
   def self.add_filter(pattern : Regex, replacement : String)
     settings.filters << ->(s : String) { s.gsub(pattern, replacement) }
   end
@@ -368,10 +424,14 @@ module Golden
     settings.filters << block
   end
 
+  # Registers a regex replacement applied to the snapshot text before
+  # filters (upstream's `redactions` feature).
   def self.add_redaction(pattern : Regex, replacement : String)
     settings.redactions << Redaction.new(pattern, replacement)
   end
 
+  # Registers a jq-style path redaction for JSON/YAML snapshots. See
+  # `docs/guide.md` for the selector grammar.
   def self.add_path_redaction(selector : String, replacement : String)
     add_path_redaction(selector, ValueRedaction.new(->(_value : JSON::Any, _path : String) { JSON::Any.new(replacement) }))
   end
@@ -380,6 +440,8 @@ module Golden
     settings.path_redactions << PathRedaction.new(selector, parse_selectors(selector), redaction.transform)
   end
 
+  # Registers a path redaction whose replacement is computed from the
+  # matched value and its dotted path.
   def self.add_dynamic_redaction(selector : String, &block : JSON::Any, String -> JSON::Any)
     add_path_redaction(selector, dynamic_redaction(&block))
   end
@@ -400,31 +462,39 @@ module Golden
     ValueRedaction.new(->(value : JSON::Any, _path : String) { sort_json_collection(value) })
   end
 
+  # Removes every registered filter from the effective settings.
   def self.clear_filters
     settings.filters.clear
   end
 
+  # Removes every regex and path redaction from the effective settings.
   def self.clear_redactions
     settings.redactions.clear
     settings.path_redactions.clear
   end
 
+  # Clears the description stored in future meta sidecars.
   def self.remove_description
     settings.description = nil
   end
 
+  # Clears the info stored in future meta sidecars.
   def self.remove_info
     settings.info = nil
   end
 
+  # Clears the input-file reference stored in future meta sidecars.
   def self.remove_input_file
     settings.input_file = nil
   end
 
+  # Restores the empty snapshot-name suffix.
   def self.remove_snapshot_suffix
     settings.snapshot_suffix = ""
   end
 
+  # Reads `GOLDEN_UPDATE` and `GOLDEN_UNREFERENCED`, loads `.golden.yml`,
+  # and installs the end-of-run reporter.
   def self.init
     if ENV["GOLDEN_UPDATE"]? == "1"
       settings.update_mode = UpdateMode::Always
@@ -437,14 +507,19 @@ module Golden
     install_exit_reporter! if report_pending_on_exit?
   end
 
+  # Compatibility switch: `true` selects `UpdateMode::Always`, `false`
+  # selects `UpdateMode::No`.
   def self.update=(value : Bool)
     settings.update_mode = value ? UpdateMode::Always : UpdateMode::No
   end
 
+  # True when the effective update mode is `Always`.
   def self.update? : Bool
     settings.update_mode.always?
   end
 
+  # Loads `update_mode`, `dir`, `unreferenced`, filters, and redactions
+  # from a YAML config file.
   def self.configure_with(path : String)
     raise "Config file not found: #{path}" unless File.exists?(path)
     raw = File.read(path)
@@ -480,6 +555,7 @@ module Golden
     end
   end
 
+  # Loads `.golden.yml` from the discovered project root, when present.
   def self.auto_configure!(start_dir : String = Dir.current)
     if root = find_project_root(start_dir)
       config_path = File.join(root, ".golden.yml")
@@ -494,11 +570,14 @@ module Golden
   @@exit_reporter_installed = false
   @@exit_report_done = false
 
+  # Clears in-process accessed-snapshot and inline-duplicate tracking.
   def self.reset_tracking!
     @@accessed_snapshots = Set(String).new
     @@inline_seen = Set(String).new
   end
 
+  # Snapshot files under `dir` that no assertion referenced in this run
+  # or through `GOLDEN_SNAPSHOT_REFERENCES_FILE`.
   def self.unreferenced_snapshots(dir : String? = nil) : Array(String)
     search_dir = dir || settings.dir
     referenced = referenced_snapshot_paths
@@ -580,6 +659,8 @@ module Golden
     files
   end
 
+  # Counts snapshots, pending files, metadata sidecars, and unreferenced
+  # files under `dir`.
   def self.status(dir : String? = nil) : Hash(String, Int32)
     search_dir = dir || settings.dir
     all_golden = Dir.glob(File.join(search_dir, "**/*.golden")).sort
@@ -590,6 +671,8 @@ module Golden
     {"snapshots" => snapshots, "pending" => pending, "metadata" => meta_count, "orphans" => orphans}
   end
 
+  # Deletes unreferenced snapshots and their metadata, or returns them
+  # without deleting when `dry_run` is set.
   def self.cleanup!(dir : String? = nil, dry_run : Bool = false) : Array(String)
     orphans = unreferenced_snapshots(dir)
     unless dry_run
@@ -602,10 +685,13 @@ module Golden
     orphans
   end
 
+  # Reads a snapshot file, or returns nil when it does not exist.
   def self.show_snapshot(path : String) : String?
     File.read(path) if File.exists?(path)
   end
 
+  # Runs the spec command and, on success, launches the review TUI
+  # (the `cargo insta test --review` equivalent).
   def self.test_and_review!(spec_cmd : String = "crystal spec", snapshot_dir : String? = nil,
                             unreferenced : UnreferencedMode? = nil) : Array(Tuple(String, String))
     env = unreferenced ? {"GOLDEN_UNREFERENCED" => unreferenced.config_name} : nil
@@ -619,22 +705,28 @@ module Golden
 
   @@group = ""
 
+  # Sets the directory prefix for snapshot names under `Golden.dir`.
   def self.group=(group : String)
     @@group = group
   end
 
+  # Directory prefix for snapshot names (empty by default).
   def self.group : String
     @@group
   end
 
+  # Sets the snapshot directory on the effective settings.
   def self.dir=(dir : String)
     settings.dir = dir
   end
 
+  # Snapshot directory from the effective settings (default `testdata`).
   def self.dir : String
     settings.dir
   end
 
+  # Asserts a string snapshot. With two arguments the first is the snapshot
+  # name; with one it is auto-named from the enclosing type and method.
   macro assert_snapshot(*args)
     {% if args.size == 2 %}
       Golden.require_equal({{ args[0] }}, {{ args[1] }}, metadata_line: __LINE__, expression: {{ args[1].stringify }}, source_file: __FILE__, module_name: {{ @type.name.id.stringify }})
@@ -645,6 +737,7 @@ module Golden
     {% end %}
   end
 
+  # Asserts a pretty-printed JSON snapshot, applying path redactions.
   macro assert_json_snapshot(*args)
     {% if args.size == 2 %}
       Golden.require_equal({{ args[0] }}, Golden.apply_path_redactions(Golden.format_json({{ args[1] }})), metadata_line: __LINE__, expression: {{ args[1].stringify }}, source_file: __FILE__, module_name: {{ @type.name.id.stringify }})
@@ -655,6 +748,7 @@ module Golden
     {% end %}
   end
 
+  # Asserts a YAML snapshot, applying path redactions.
   macro assert_yaml_snapshot(*args)
     {% if args.size == 2 %}
       Golden.require_equal({{ args[0] }}, Golden.apply_path_redactions({{ args[1] }}.to_yaml), metadata_line: __LINE__, expression: {{ args[1].stringify }}, source_file: __FILE__, module_name: {{ @type.name.id.stringify }})
@@ -665,6 +759,7 @@ module Golden
     {% end %}
   end
 
+  # Asserts a base64-encoded binary snapshot.
   macro assert_binary_snapshot(*args)
     {% if args.size == 2 %}
       Golden.require_equal({{ args[0] }}, Base64.encode({{ args[1] }}), metadata_line: __LINE__, expression: {{ args[1].stringify }}, source_file: __FILE__, module_name: {{ @type.name.id.stringify }})
@@ -681,6 +776,7 @@ module Golden
     Golden.assert_inline({{ value }}, {{ expected }}, {{ name }}, file: __FILE__, line: __LINE__)
   end
 
+  # Walks upward from `start_dir` and returns the first `spec/` directory.
   def self.find_spec_dir(start_dir : String = Dir.current) : String?
     dir = start_dir
     loop do
@@ -695,6 +791,7 @@ module Golden
     nil
   end
 
+  # Walks upward and returns the first directory containing `shard.yml`.
   def self.find_project_root(start_dir : String = Dir.current) : String?
     dir = start_dir
     loop do
@@ -760,12 +857,15 @@ module Golden
     path
   end
 
+  # Paths of pending `.golden.new` files, honoring `GOLDEN_PENDING_DIR`.
   def self.pending_snapshots(dir : String? = nil) : Array(String)
     search_dir = dir || settings.dir
     root = pending_dir || search_dir
     Dir.glob(File.join(root, "**/*.golden.new")).sort
   end
 
+  # Prints pending file and inline snapshots to stderr with a review
+  # hint. Advisory only: it never changes the exit status.
   def self.report_pending!(dir : String? = nil) : String
     search_dir = dir || settings.dir
     pending = pending_snapshots(search_dir)
@@ -826,10 +926,12 @@ module Golden
     handle_unreferenced_snapshots!
   end
 
+  # True once the end-of-run reporter has been installed.
   def self.exit_reporter_installed? : Bool
     @@exit_reporter_installed
   end
 
+  # Promotes every pending snapshot (and its metadata) to a baseline.
   def self.accept_all!(dir : String? = nil) : Array(String)
     search_dir = dir || settings.dir
     pending = pending_snapshots(search_dir)
@@ -839,6 +941,7 @@ module Golden
     pending.map { |pending_path| golden_path_for_pending(pending_path, search_dir) }
   end
 
+  # Deletes every pending snapshot and its metadata.
   def self.reject_all!(dir : String? = nil) : Array(String)
     search_dir = dir || settings.dir
     pending = pending_snapshots(search_dir)
@@ -846,6 +949,8 @@ module Golden
     pending
   end
 
+  # Asserts one snapshot per file matching `pattern`, named by basename,
+  # recording the matched path as `input_file`.
   def self.glob_snapshots(pattern : String, test_data_dir : String? = nil, & : String -> String)
     matches = Dir.glob(pattern).sort
     if matches.empty? && !settings.allow_empty_glob?
@@ -858,12 +963,16 @@ module Golden
     end
   end
 
+  # Default `spec/testdata` directory when a `spec/` directory exists.
   def self.spec_test_data_dir : String?
     if spec_dir = find_spec_dir
       File.join(spec_dir, "testdata")
     end
   end
 
+  # Core assertion: processes the output, compares it with
+  # `#{dir}/#{name}.golden`, and stages a pending candidate or raises
+  # according to the effective update mode and force-pass setting.
   def self.require_equal(test_name : String, output : String | Bytes, test_data_dir : String? = nil,
                          metadata_line : Int32? = nil, expression : String? = nil,
                          source_file : String? = nil, input_file : String? = nil,
@@ -962,6 +1071,7 @@ module Golden
     File.join(dir || settings.dir, ".golden-inline.json")
   end
 
+  # Pending inline snapshot records stored in `.golden-inline.json`.
   def self.pending_inline_snapshots(dir : String? = nil) : Array(InlineSnapshotPending)
     load_inline_registry(dir).values.compact_map do |entry|
       file = entry["file"]?.try(&.as_s?)
@@ -978,6 +1088,7 @@ module Golden
     end
   end
 
+  # Drops all pending inline records without touching source files.
   def self.reject_inline_snapshots!(dir : String? = nil)
     path = inline_pending_path(dir)
     delete_file(path) if File.exists?(path)
@@ -1299,6 +1410,7 @@ module Golden
     File.rename(tmp, path)
   end
 
+  # Writes the `.golden.meta` sidecar for an accepted snapshot.
   def self.write_metadata(golden_path : String, name : String, line : Int32?,
                           expression : String? = nil, source_file : String? = nil,
                           input_file : String? = nil)
@@ -1368,6 +1480,7 @@ module Golden
     source_file
   end
 
+  # Reads the `.golden.meta` sidecar for `name`, or nil when absent.
   def self.snapshot_metadata(name : String, test_data_dir : String? = nil) : Hash(String, JSON::Any)?
     dir = test_data_dir || settings.dir
     full_name = compose_snapshot_name(name, nil)
@@ -1402,6 +1515,7 @@ module Golden
     end
   end
 
+  # Applies the registered path redactions to JSON text.
   def self.apply_path_redactions(output : String) : String
     return output if settings.path_redactions.empty?
     begin
@@ -1784,7 +1898,7 @@ module Golden
         return
       end
       summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file, expression)
-      raise "#{summary}\nNew golden file: #{golden_path}. Run with GOLDEN_UPDATE=1 or cargo-insta to accept."
+      raise "#{summary}\nNew golden file: #{golden_path}. Run `golden accept` (or set GOLDEN_UPDATE=1) to accept it."
     end
   end
 
@@ -1829,11 +1943,14 @@ module Golden
     File.delete(path) if File.exists?(path)
   end
 
+  # Normalizes line endings and escapes control characters before
+  # comparison.
   def self.normalize(input : String) : String
     str = normalize_windows_line_breaks(input)
     escape_seqs(str)
   end
 
+  # Renders a unified diff between two snapshot contents with `similar`.
   def self.unified_diff(a_label : String, b_label : String, a : String, b : String) : String
     diff = Similar::TextDiff.from_lines(a, b)
     diff.unified_diff.header(a_label, b_label).to_s

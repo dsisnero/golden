@@ -2,11 +2,14 @@
 
 ## Where we are
 
-- **Current focus:** release chores — the parity backlog is complete.
+- **Current focus:** none — `0.3.1` is cut and tagged; the parity backlog is
+  complete.
 - **Next up (in order):**
-  1. **Release chores.** `shard.yml` and `Golden::VERSION` still say `0.2.0`
-     while `CHANGELOG.md` describes `0.3.0`: bump both, cut the changelog
-     section, tag, publish.
+  1. **Upstream refresh.** When a newer insta release matters, bump
+     `vendor/insta`, re-base the ledger wholesale (see the vendor-refresh flow
+     in the parity skill), and retire the old baseline comments.
+  2. **New work.** Take features from GitHub issues; each one still follows the
+     **Definition of done** below.
 - **Status by area:**
   - Review TUI (Phase 1): complete
   - Pending reporter (Phase 2): complete
@@ -46,6 +49,10 @@
     global settings
   - Ledger hygiene (Phase 6.13): complete — internal-shape rows reclassified
     with rationales; no `partial` rows remain
+  - Release `0.3.1`: cut — `shard.yml` and `Golden::VERSION` report `0.3.1`,
+    `CHANGELOG.md` has the `0.3.1` section (the `v0.3.0` tag already existed on
+    an older commit that still declared `0.2.0`), and the release is tagged
+    `v0.3.1`; the README links the new [user guide](../docs/guide.md)
   - Inline snapshots (Phase 4.1): complete — 4.1a–4.1e done; assertions record
     pendings, the CLI and review TUI patch source on accept, and reject/skip
     drop or keep registry entries without touching source
@@ -75,16 +82,19 @@
     specs; also reset `Golden.unreferenced` to `Ignore`.
   - Untracked `package.json` / `package-lock.json` in the workspace root are
     tree-sitter scratch files, not part of the shard. Do not commit them.
-  - `shard.yml` and `Golden::VERSION` still say `0.2.0` while `CHANGELOG.md`
-    describes `0.3.0`; bump both at the next release.
+  - `0.3.1` is the current release. Future releases bump `shard.yml` and
+    `Golden::VERSION` together, cut a `CHANGELOG.md` section, and tag
+    `v<version>`; shards are distributed from git tags, so there is no separate
+    publish step.
 - **Resume gate:** `make lint && make test && make inventory` (expected: 292
   examples, 554 ledger rows, `PARITY_DISCOVERY_BACKEND=chiasmus-tree-sitter`),
   then `make format-check`.
-- **Last commit:** ledger hygiene for internal-shape rows (6.13), on top of
-  fiber-local settings (6.12), the summary info block (6.11), snapshot summary
-  on mismatch (6.10), redaction key traversal (6.9), unreferenced policy (6.8),
-  end-of-run reporter (5.2), pending directory (6.7), and inline review TUI
-  (4.1e).
+- **Last commit:** documentation and `0.3.1` release prep (user guide ported
+  from upstream docs, API doc comments, version bump and changelog cut) on top
+  of ledger hygiene for internal-shape rows (6.13), fiber-local settings
+  (6.12), the summary info block (6.11), snapshot summary on mismatch (6.10),
+  redaction key traversal (6.9), unreferenced policy (6.8), end-of-run reporter
+  (5.2), pending directory (6.7), and inline review TUI (4.1e).
 - **Gates:** `make lint` pass; `make test` pass (292 examples); `make inventory`
   pass (554 items tracked, tree-sitter backend).
 
@@ -103,8 +113,10 @@ The Rust ledger now measures symbol-level parity: 554 scoped declarations, of
 which 136 are `ported`, 0 `partial`, 0 `missing`, and 418 `skipped` (insta's
 content/serialization engine, cargo internals, and documented divergences).
 Phases 1–5 and 6.1–6.13 are complete, so every scoped Rust declaration is
-now `ported` or `skipped`. The only remaining item is the release chores
-listed in **Where we are**.
+now `ported` or `skipped`, and `0.3.1` is released. The README links the
+[user guide](../docs/guide.md), which ports the upstream concepts (workflow,
+snapshot files, update modes, CI, and environment variables) onto Golden's
+file layout. Future work starts from an upstream refresh or a GitHub issue.
 
 ---
 

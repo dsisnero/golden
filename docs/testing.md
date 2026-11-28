@@ -48,7 +48,9 @@ The gate is `make lint && make test`. Both must be green before a commit.
    This keeps `git status` clean after `make test`; a dirty fixture means the
    spec is leaking state.
 
-3. **Reset global state.** `Golden.settings` is process-global. Use
+3. **Reset global state.** Settings are bound per fiber by `with_settings` and
+   `Golden.allow_duplicates`, but the global fallback and process-wide state
+   (`Golden.group`, `Golden.unreferenced`) are still shared. Use
    `Golden.with_settings`, and restore `Golden.group` explicitly in
    `before_each` where relevant.
 

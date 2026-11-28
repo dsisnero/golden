@@ -5,6 +5,9 @@ require "./review"
 
 module Golden
   module CLI
+    # Parses `golden <command> [flags]`, applies the command, and returns the
+    # text to print. Keeping dispatch side-effect free (no printing) makes every
+    # CLI command spec-testable; `src/golden_cli.cr` prints the result.
     def self.dispatch(args : Array(String)) : String
       return usage if args.empty?
 

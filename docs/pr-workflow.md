@@ -39,7 +39,7 @@ still lists the gates it ran.
 | Format | `make format-check` | must be clean |
 | Lint | `make lint` | zero Ameba failures |
 | Tests | `make test` | all examples pass |
-| Inventory | `make inventory` | red until `plans/inventory/` is bootstrapped |
+| Inventory | `make inventory` | ledger and pinned vendor tree must agree |
 
 Run the inventory gate when the change touches ported symbols; a failing gate
 means the ledger and the vendor tree disagree, not that the tests are wrong.
@@ -56,7 +56,9 @@ and divergences documented.
 - Each `port:` commit should be reviewable on its own; do not mix a feature with
   unrelated refactors or dependency bumps.
 - Reviewers compare behavior against `vendor/insta`, not style preferences.
-- New public API needs a README entry and a CHANGELOG bullet.
+- New public API needs a doc comment, a README entry, a
+  [guide](guide.md) mention when it changes the workflow, and a CHANGELOG
+  bullet.
 - If a behavior is intentionally different from upstream, the PR description and
   `plans/parity.md` must both say why.
 

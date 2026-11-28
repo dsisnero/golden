@@ -58,6 +58,28 @@ After a bump:
 Full checklist: [resuming.md](resuming.md). Commit and review rules:
 [pr-workflow.md](pr-workflow.md).
 
+## Releases
+
+Crystal shards are distributed from git tags, so a release is a commit plus an
+annotated tag:
+
+1. Bump `version:` in `shard.yml` and `Golden::VERSION` in `src/golden.cr` to
+   the same value.
+2. Move `## Unreleased` in `CHANGELOG.md` to `## <version> (YYYY-MM-DD)` and
+   refresh the release bullets.
+3. Refresh `plans/parity.md` (**Where we are** + release note) and any doc that
+   states the current version.
+4. Run `make format-check && make lint && make test && make inventory`.
+5. Commit, tag `v<version>`, and push the commit and tag:
+
+   ```bash
+   git tag -a v<version> -m "golden <version>"
+   git push origin main
+   git push origin v<version>
+   ```
+
+6. Verify `git status` is clean and the tag is on `origin`.
+
 ## Configuration for consumers
 
 Projects using the shard can create `.golden.yml` in their root:
@@ -74,7 +96,9 @@ redactions:
 ```
 
 `Golden.init` loads `GOLDEN_UPDATE` and auto-discovers the config file; see the
-[README](../README.md) for the full public API.
+[README](../README.md) for the full public API and the
+[Snapshot Testing Guide](guide.md) for update modes, CI behavior, and the
+consumer environment variables.
 
 ## Environment variables
 
@@ -99,11 +123,11 @@ redactions:
 
 `make inventory` runs the canonical checkers from the installed
 cross-language-crystal-parity skill over all three. The curated ledger currently
-reads: 125 `ported`, 15 `partial`, 0 `missing`, 414 `skipped`. Most `skipped`
+reads: 136 `ported`, 0 `partial`, 0 `missing`, 418 `skipped`. Most `skipped`
 rows are insta's content/serialization engine, cargo/nextest internals, and
-documented divergences, which Crystal replaces with stdlib or does not expose;
-the `partial` rows are the remaining backlog (Phase 6.11–6.13 in
-`plans/parity.md`).
+documented divergences, which Crystal replaces with stdlib or does not expose.
+Phases 1–6 are complete; the release history and current focus live in
+`plans/parity.md`.
 
 `vendor/insta-ruby` stays a behavior reference only (no Ruby ledger). If Ruby
 parity becomes a contract, add a `ruby_port_inventory.tsv` and extend the
@@ -116,5 +140,9 @@ parity becomes a contract, add a `ruby_port_inventory.tsv` and extend the
   unsafe edits are refused, and `golden review` lists inline pendings and
   patches them on accept. See
   [../plans/inline-snapshots.md](../plans/inline-snapshots.md).
-- `shard.yml` still advertises `0.2.0` while `CHANGELOG.md` and the README
-  describe `0.3.0`; bump both when preparing the next release.
+- The parity ledger is pinned to insta `1.48.0`. Bumping the vendored release
+  requires re-basing the ledger rather than appending rows (see above); there
+  is no unreleased upstream delta recorded yet.
+- The skill's adversarial signoff still times out on this checkout; use
+  `make inventory` plus `make test` until that is resolved (see
+  [resuming.md](resuming.md)).

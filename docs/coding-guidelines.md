@@ -25,8 +25,10 @@
 ## Module layout
 
 - Everything lives under `module Golden`; no top-level helpers.
-- `src/golden.cr` owns state via `@@settings`. Mutate it through the public
-  setters or `Golden.with_settings` so scope restoration stays automatic.
+- `src/golden.cr` owns state: a global `Settings` fallback plus the per-fiber
+  binding stack. Read and mutate it through `Golden.settings` (or
+  `Golden.with_settings`) so fiber-scoped overrides stay isolated and
+  restoration stays automatic.
 - `src/golden/cli.cr` must stay side-effect free: return a `String`, print only
   in `src/golden_cli.cr`. This keeps CLI behavior spec-testable.
 - `src/golden/review.cr` is the only file that requires `bubbles`; keep the
@@ -37,8 +39,9 @@
 
 - All snapshot writes go through `write_file` (temp file + rename). Do not
   introduce a direct `File.write` on a golden path.
-- Metadata is JSON with exactly `name`, `created_at`, `line`; keep the shape
-  stable because downstream tooling reads it.
+- Metadata is JSON with the keys `name`, `created_at`, and `line`, plus the
+  optional `source_file`, `expression`, `description`, `info`, and `input_file`
+  fields; keep the shape stable because downstream tooling reads it.
 - Treat `.golden.new` as staging state and `.golden.meta` as a sidecar; filters
   that list snapshots must exclude both.
 
@@ -48,8 +51,10 @@
   auto-naming (`ClassName/method_name`, `ClassName/snapshot_at_LINE`) working.
 - New settings fields belong on `Golden::Settings` with a default that preserves
   current behavior.
-- Document every public addition in `README.md` and `CHANGELOG.md`, and add a
-  spec that exercises it through the public surface.
+- Document every public addition in `README.md` and `CHANGELOG.md` (and the
+  [guide](guide.md) when it changes the workflow), add a doc comment in the
+  style of the upstream one when it exists, and add a spec that exercises it
+  through the public surface.
 
 ## Tests
 
@@ -63,8 +68,14 @@
 ## Documentation
 
 - `README.md` describes what the project is and how to use it; it links every
-  file in `docs/`.
+  file in `docs/` and every user-facing plan.
+- `docs/guide.md` is the conceptual guide (workflow, snapshot files, update
+  modes, CI, environment variables). It is adapted from upstream's crate docs
+  and insta-ruby's README; keep behavior claims in sync with the code.
 - Porting notes, upstream pins, and implementation history belong in
   `docs/development.md`, not the README.
+- Public API additions need a doc comment in `src/golden.cr` modelled on the
+  upstream doc comment when one exists, plus a README entry and a CHANGELOG
+  bullet.
 - Update `plans/parity.md` and its **Where we are** block in the same commit as
   the feature.

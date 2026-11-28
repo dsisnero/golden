@@ -495,6 +495,11 @@ module Golden
     end
   end
 
+  # Launches the review TUI for file and inline pendings under `dir` (default
+  # `Golden.settings.dir`). Returns `{name, action}` pairs for every decided
+  # item; accepting an inline entry patches its source literal, so `root`
+  # supplies the workspace root used for relative paths. Returns an empty array
+  # when there is nothing to review.
   def self.review!(dir : String? = nil, root : String? = nil)
     search_dir = dir || Golden.settings.dir
     pending = pending_snapshots(search_dir)
