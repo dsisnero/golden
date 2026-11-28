@@ -496,7 +496,7 @@ module Golden
   end
 
   def self.review!(dir : String? = nil, root : String? = nil)
-    search_dir = dir || @@settings.dir
+    search_dir = dir || Golden.settings.dir
     pending = pending_snapshots(search_dir)
     inline = pending_inline_snapshots(search_dir).sort_by { |entry| {entry.file, entry.line} }
     return [] of Tuple(String, String) if pending.empty? && inline.empty?

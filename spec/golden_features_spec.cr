@@ -122,6 +122,63 @@ describe Golden do
       end
       Golden.settings.update_mode.should eq(original_mode)
     end
+
+    it "keeps concurrent fibers on their own settings" do
+      ready = Channel(Nil).new(2)
+      release_a = Channel(Nil).new
+      release_b = Channel(Nil).new
+      seen = Channel(String).new(2)
+      outer_dir = Golden.settings.dir
+
+      spawn do
+        Golden.with_settings(dir: "dir_a") do
+          ready.send(nil)
+          release_a.receive
+          seen.send("a=#{Golden.settings.dir}")
+        end
+      end
+
+      spawn do
+        Golden.with_settings(dir: "dir_b") do
+          ready.send(nil)
+          release_b.receive
+          seen.send("b=#{Golden.settings.dir}")
+        end
+      end
+
+      ready.receive
+      ready.receive
+      release_a.send(nil)
+      a = seen.receive
+      release_b.send(nil)
+      b = seen.receive
+
+      [a, b].sort.should eq(["a=dir_a", "b=dir_b"])
+      Golden.settings.dir.should eq(outer_dir)
+    end
+
+    it "keeps the global settings visible to fibers without a binding" do
+      outer_dir = Golden.settings.dir
+      seen = Channel(String).new
+      Golden.with_settings(dir: "scoped") do
+        spawn { seen.send(Golden.settings.dir) }
+        seen.receive.should eq(outer_dir)
+      end
+      Golden.settings.dir.should eq(outer_dir)
+    end
+
+    it "scopes mutators to the bound settings" do
+      outer_dir = Golden.settings.dir
+      outer_filters = Golden.settings.filters.size
+      Golden.with_settings(dir: "scoped") do
+        Golden.add_filter(/scoped/, "replacement")
+        Golden.dir = "scoped"
+        Golden.settings.dir.should eq("scoped")
+        Golden.settings.filters.size.should eq(outer_filters + 1)
+      end
+      Golden.settings.dir.should eq(outer_dir)
+      Golden.settings.filters.size.should eq(outer_filters)
+    end
   end
 
   describe "UpdateMode" do

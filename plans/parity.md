@@ -2,24 +2,16 @@
 
 ## Where we are
 
-- **Current focus:** Phase 6.12 — fiber-local settings binding
-  (`settings.rs::Settings.bind` / `clone_current`).
+- **Current focus:** Phase 6.13 — ledger hygiene for internal-shape rows.
 - **Next up (in order):**
-  1. **6.12 Fiber-local settings binding.** Make `Golden.settings` prefer a
-     per-fiber `Settings` while `with_settings` is active (upstream
-     `Settings.bind` / `clone_current`) and route
-     `add_filter`/`add_redaction`/`add_path_redaction`/`dir=` through the
-     getter so scoped overrides do not leak across fibers. Acceptance: two
-     interleaved fibers inside `with_settings` see only their own settings;
-     full suite green. Closes 2 `partial` rows.
-  2. **6.13 Ledger hygiene for internal-shape rows.** No new behavior:
+  1. **6.13 Ledger hygiene for internal-shape rows.** No new behavior:
      reclassify `SnapshotAssertionContext*`, `SnapshotValue*`, `InlineValue`,
      `Snapshot`, `Snapshot.from_components`, and `Snapshot.module_name` as
      `ported`/`skipped` with a one-line rationale (single-pass function API,
      String/Bytes values, content-only files, user-set group prefix) so
      `partial` reaches 0. Add the shape divergence to **Intentional
      divergences**, rerun `make inventory`, refresh counts here.
-  3. **Release chores.** `shard.yml` and `Golden::VERSION` still say `0.2.0`
+  2. **Release chores.** `shard.yml` and `Golden::VERSION` still say `0.2.0`
      while `CHANGELOG.md` describes `0.3.0`: bump both, cut the changelog
      section, tag, publish.
 - **Status by area:**
@@ -54,10 +46,15 @@
     `Expression:`, the description, and the `Info:` body (from settings,
     assertion args, or the sidecar); `omit_expression` suppresses the
     expression line
+  - Fiber-local settings (Phase 6.12): complete — `with_settings` /
+    `allow_duplicates` bind a cloned `Settings` to the current fiber behind a
+    mutex-guarded stack, and every runtime read plus `add_*`/`clear_*`/`dir=`
+    mutations go through `Golden.settings`; fibers without a binding see the
+    global settings
   - Inline snapshots (Phase 4.1): complete — 4.1a–4.1e done; assertions record
     pendings, the CLI and review TUI patch source on accept, and reject/skip
     drop or keep registry entries without touching source
-  - Rust parity inventory: 554 rows (127 `ported`, 13 `partial`,
+  - Rust parity inventory: 554 rows (129 `ported`, 11 `partial`,
     0 `missing`, 414 `skipped`)
   - Ruby ledger: not tracked (`vendor/insta-ruby` is a reference only)
 - **Scoping notes / gotchas:**
@@ -85,14 +82,14 @@
     tree-sitter scratch files, not part of the shard. Do not commit them.
   - `shard.yml` and `Golden::VERSION` still say `0.2.0` while `CHANGELOG.md`
     describes `0.3.0`; bump both at the next release.
-- **Resume gate:** `make lint && make test && make inventory` (expected: 289
+- **Resume gate:** `make lint && make test && make inventory` (expected: 292
   examples, 554 ledger rows, `PARITY_DISCOVERY_BACKEND=chiasmus-tree-sitter`),
   then `make format-check`.
-- **Last commit:** info block in the snapshot summary (6.11), on top of
-  snapshot summary on mismatch (6.10), redaction key traversal (6.9),
-  unreferenced policy (6.8), end-of-run reporter (5.2), pending directory
-  (6.7), and inline review TUI (4.1e).
-- **Gates:** `make lint` pass; `make test` pass (289 examples); `make inventory`
+- **Last commit:** fiber-local settings binding (6.12), on top of the info
+  block in the snapshot summary (6.11), snapshot summary on mismatch (6.10),
+  redaction key traversal (6.9), unreferenced policy (6.8), end-of-run reporter
+  (5.2), pending directory (6.7), and inline review TUI (4.1e).
+- **Gates:** `make lint` pass; `make test` pass (292 examples); `make inventory`
   pass (554 items tracked, tree-sitter backend).
 
 Keep this block accurate after every feature: the next session reads it first
@@ -107,10 +104,10 @@ display, source context, inline word-level highlighting), and the end-of-run
 pending report matches insta-ruby's suite hooks.
 
 The Rust ledger now measures symbol-level parity: 554 scoped declarations, of
-which 127 are `ported`, 13 `partial`, 0 `missing`, and 414 `skipped` (insta's
+which 129 are `ported`, 11 `partial`, 0 `missing`, and 414 `skipped` (insta's
 content/serialization engine, cargo internals, and documented divergences).
-Phases 1–5 and 6.1–6.11 are complete. Remaining work is the 6.12–6.13 backlog
-in **Where we are**, which closes the 13 `partial` rows, followed by the release
+Phases 1–5 and 6.1–6.12 are complete. Remaining work is the 6.13 backlog in
+**Where we are**, which closes the 11 `partial` rows, followed by the release
 chores.
 
 ---
@@ -486,14 +483,15 @@ group of `missing`/`partial` rows and must update those rows in the same commit.
       `omit_expression` and empty descriptions suppress their lines
       (`output.rs::print_info`, `runtime.rs::print_snapshot_info`,
       `snapshot.rs::MetaData.private_info`).
-- [ ] **6.12 Fiber-local settings binding** — `Golden.settings` should prefer
-      a per-fiber `Settings` while `with_settings` is active (upstream
-      `Settings.bind` / `clone_current`), so concurrent fibers cannot observe
-      each other's overrides. Route `add_filter`, `add_redaction`,
-      `add_path_redaction`, and `dir=` through the getter. Acceptance: two
-      interleaved fibers inside `with_settings` see only their own settings;
-      full suite green. Closes `settings.rs::Settings.bind` and
-      `clone_current`.
+- [x] **6.12 Fiber-local settings binding** — `Golden.settings` returns the
+      innermost `Settings` bound to the current fiber by `with_settings` /
+      `allow_duplicates`, falling back to the global settings for fibers
+      without a binding. Bindings live in a mutex-guarded stack keyed by
+      `Fiber#object_id`; `clone_settings`, all runtime reads, and
+      `add_filter` / `add_redaction` / `add_path_redaction` / `clear_*` /
+      `dir=` route through the getter, so interleaved fibers cannot observe or
+      mutate each other's overrides (`settings.rs::Settings.bind`,
+      `clone_current`).
 - [ ] **6.13 Ledger hygiene for internal-shape rows** — reclassify
       `SnapshotAssertionContext*`, `SnapshotValue*`, `InlineValue`,
       `Snapshot`, `Snapshot.from_components`, and `Snapshot.module_name` as
@@ -531,7 +529,7 @@ group of `missing`/`partial` rows and must update those rows in the same commit.
 | 6.9   | Redaction key traversal | Medium | Small | ✅ Done |
 | 6.10  | Snapshot summary on mismatch | Medium | Small | ✅ Done |
 | 6.11  | Info block in the summary | Medium | Small | ✅ Done |
-| 6.12  | Fiber-local settings binding | Medium | Medium | ⬜ Planned |
+| 6.12  | Fiber-local settings binding | Medium | Medium | ✅ Done |
 | 6.13  | Ledger hygiene (internal shapes) | Low | Small | ⬜ Planned |
 
 ## Intentional divergences
@@ -601,4 +599,11 @@ group of `missing`/`partial` rows and must update those rows in the same commit.
   the snapshot file when `INSTA_REQUIRE_FULL_MATCH` is set; Golden stores
   metadata in a sidecar and always compares normalized content exactly, so the
   mode has nothing extra to enforce.
+- **Settings bind to fibers, not threads.** Upstream keeps `Settings` in
+  thread-local storage; Crystal's analogue is a per-fiber stack keyed by
+  `Fiber#object_id` (mutex-guarded because Crystal fibers can run on several
+  threads). A fiber spawned inside a `with_settings` block does not inherit
+  the binding and sees the global settings, matching a Rust `thread::spawn`
+  inside `Settings::bind`, and `Golden.settings=` replaces the global fallback
+  rather than a binding.
 

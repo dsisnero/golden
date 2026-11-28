@@ -227,6 +227,12 @@ module Golden
   end
 
   @@settings = Settings.new
+
+  # Per-fiber settings pushed by `with_settings` / `allow_duplicates`. The
+  # global settings above stay the fallback for fibers without a binding,
+  # mirroring insta's thread-local `CURRENT_SETTINGS` (`settings.rs`).
+  @@bound_settings = {} of UInt64 => Array(Settings)
+  @@bound_settings_lock = Mutex.new
   @@duplicate_snapshots = {} of String => String
 
   # Post-run policy for snapshot files no assertion referenced.
@@ -240,26 +246,54 @@ module Golden
     @@unreferenced = mode
   end
 
+  # Returns the settings for the current fiber: the innermost bound settings
+  # while a `with_settings` / `allow_duplicates` block is active, otherwise the
+  # global settings.
   def self.settings : Settings
+    key = Fiber.current.object_id
+    @@bound_settings_lock.synchronize do
+      if stack = @@bound_settings[key]?
+        return stack.last
+      end
+    end
     @@settings
   end
 
+  # Replaces the global (fallback) settings.
   def self.settings=(s : Settings)
     @@settings = s
   end
 
+  private def self.bind_settings(s : Settings) : Nil
+    key = Fiber.current.object_id
+    @@bound_settings_lock.synchronize do
+      (@@bound_settings[key] ||= [] of Settings) << s
+    end
+  end
+
+  private def self.unbind_settings : Nil
+    key = Fiber.current.object_id
+    @@bound_settings_lock.synchronize do
+      if stack = @@bound_settings[key]?
+        stack.pop
+        @@bound_settings.delete(key) if stack.empty?
+      end
+    end
+  end
+
   private def self.clone_settings : Settings
-    s = Settings.new(@@settings.update_mode, @@settings.dir,
-      @@settings.description, @@settings.info, @@settings.input_file,
-      @@settings.omit_expression?, @@settings.snapshot_suffix,
-      @@settings.prepend_module_to_snapshot?, @@settings.allow_duplicates?,
-      @@settings.strip_ansi_escape_codes?, @@settings.sort_maps?,
-      @@settings.allow_empty_glob?, @@settings.sort_selector)
-    s.filters = @@settings.filters.dup
-    s.redactions = @@settings.redactions.dup
-    s.path_redactions = @@settings.path_redactions.dup
-    s.comparator = @@settings.comparator
-    s.serializer = @@settings.serializer
+    current = settings
+    s = Settings.new(current.update_mode, current.dir,
+      current.description, current.info, current.input_file,
+      current.omit_expression?, current.snapshot_suffix,
+      current.prepend_module_to_snapshot?, current.allow_duplicates?,
+      current.strip_ansi_escape_codes?, current.sort_maps?,
+      current.allow_empty_glob?, current.sort_selector)
+    s.filters = current.filters.dup
+    s.redactions = current.redactions.dup
+    s.path_redactions = current.path_redactions.dup
+    s.comparator = current.comparator
+    s.serializer = current.serializer
     s
   end
 
@@ -270,17 +304,16 @@ module Golden
                          allow_duplicates : Bool? = nil, strip_ansi_escape_codes : Bool? = nil,
                          sort_maps : Bool? = nil, allow_empty_glob : Bool? = nil,
                          sort_selector : String? = nil, &)
-    old = @@settings
+    s = clone_settings
+    apply_value_settings(s, update_mode, dir, serializer, description, info, input_file, omit_expression)
+    apply_toggle_settings(s, snapshot_suffix, prepend_module_to_snapshot, allow_duplicates,
+      strip_ansi_escape_codes, sort_maps, allow_empty_glob)
+    s.sort_selector = sort_selector || s.sort_selector
+    bind_settings(s)
     begin
-      s = clone_settings
-      apply_value_settings(s, update_mode, dir, serializer, description, info, input_file, omit_expression)
-      apply_toggle_settings(s, snapshot_suffix, prepend_module_to_snapshot, allow_duplicates,
-        strip_ansi_escape_codes, sort_maps, allow_empty_glob)
-      s.sort_selector = sort_selector || s.sort_selector
-      @@settings = s
       yield
     ensure
-      @@settings = old
+      unbind_settings
     end
   end
 
@@ -311,33 +344,32 @@ module Golden
   # Allows repeated assertions with the same snapshot name inside the block.
   # Repeated names must produce identical content; a mismatch raises.
   def self.allow_duplicates(&)
-    old = @@settings
+    s = clone_settings
+    s.allow_duplicates = true
+    bind_settings(s)
+    @@duplicate_snapshots = {} of String => String
     begin
-      s = clone_settings
-      s.allow_duplicates = true
-      @@settings = s
-      @@duplicate_snapshots = {} of String => String
       yield
     ensure
-      @@settings = old
+      unbind_settings
       @@duplicate_snapshots = {} of String => String
     end
   end
 
   def self.allow_duplicates? : Bool
-    @@settings.allow_duplicates?
+    settings.allow_duplicates?
   end
 
   def self.add_filter(pattern : Regex, replacement : String)
-    @@settings.filters << ->(s : String) { s.gsub(pattern, replacement) }
+    settings.filters << ->(s : String) { s.gsub(pattern, replacement) }
   end
 
   def self.add_filter(&block : String -> String)
-    @@settings.filters << block
+    settings.filters << block
   end
 
   def self.add_redaction(pattern : Regex, replacement : String)
-    @@settings.redactions << Redaction.new(pattern, replacement)
+    settings.redactions << Redaction.new(pattern, replacement)
   end
 
   def self.add_path_redaction(selector : String, replacement : String)
@@ -345,7 +377,7 @@ module Golden
   end
 
   def self.add_path_redaction(selector : String, redaction : ValueRedaction)
-    @@settings.path_redactions << PathRedaction.new(selector, parse_selectors(selector), redaction.transform)
+    settings.path_redactions << PathRedaction.new(selector, parse_selectors(selector), redaction.transform)
   end
 
   def self.add_dynamic_redaction(selector : String, &block : JSON::Any, String -> JSON::Any)
@@ -369,33 +401,33 @@ module Golden
   end
 
   def self.clear_filters
-    @@settings.filters.clear
+    settings.filters.clear
   end
 
   def self.clear_redactions
-    @@settings.redactions.clear
-    @@settings.path_redactions.clear
+    settings.redactions.clear
+    settings.path_redactions.clear
   end
 
   def self.remove_description
-    @@settings.description = nil
+    settings.description = nil
   end
 
   def self.remove_info
-    @@settings.info = nil
+    settings.info = nil
   end
 
   def self.remove_input_file
-    @@settings.input_file = nil
+    settings.input_file = nil
   end
 
   def self.remove_snapshot_suffix
-    @@settings.snapshot_suffix = ""
+    settings.snapshot_suffix = ""
   end
 
   def self.init
     if ENV["GOLDEN_UPDATE"]? == "1"
-      @@settings.update_mode = UpdateMode::Always
+      settings.update_mode = UpdateMode::Always
     end
     if raw = ENV["GOLDEN_UNREFERENCED"]? || ENV["INSTA_UNREFERENCED"]?
       mode = UnreferencedMode.parse(raw)
@@ -406,11 +438,11 @@ module Golden
   end
 
   def self.update=(value : Bool)
-    @@settings.update_mode = value ? UpdateMode::Always : UpdateMode::No
+    settings.update_mode = value ? UpdateMode::Always : UpdateMode::No
   end
 
   def self.update? : Bool
-    @@settings.update_mode.always?
+    settings.update_mode.always?
   end
 
   def self.configure_with(path : String)
@@ -420,15 +452,15 @@ module Golden
     if um = config["update_mode"]?
       mode = um.to_s.downcase
       case mode
-      when "auto"   then @@settings.update_mode = UpdateMode::Auto
-      when "always" then @@settings.update_mode = UpdateMode::Always
-      when "no"     then @@settings.update_mode = UpdateMode::No
-      when "new"    then @@settings.update_mode = UpdateMode::New
-      when "unseen" then @@settings.update_mode = UpdateMode::Unseen
+      when "auto"   then settings.update_mode = UpdateMode::Auto
+      when "always" then settings.update_mode = UpdateMode::Always
+      when "no"     then settings.update_mode = UpdateMode::No
+      when "new"    then settings.update_mode = UpdateMode::New
+      when "unseen" then settings.update_mode = UpdateMode::Unseen
       end
     end
     if d = config["dir"]?
-      @@settings.dir = d.to_s
+      settings.dir = d.to_s
     end
     if ur = config["unreferenced"]?
       raw = ur.to_s
@@ -468,7 +500,7 @@ module Golden
   end
 
   def self.unreferenced_snapshots(dir : String? = nil) : Array(String)
-    search_dir = dir || @@settings.dir
+    search_dir = dir || settings.dir
     referenced = referenced_snapshot_paths
     Dir.glob(File.join(search_dir, "**/*.golden")).sort.reject do |path|
       referenced.includes?(File.expand_path(path))
@@ -549,7 +581,7 @@ module Golden
   end
 
   def self.status(dir : String? = nil) : Hash(String, Int32)
-    search_dir = dir || @@settings.dir
+    search_dir = dir || settings.dir
     all_golden = Dir.glob(File.join(search_dir, "**/*.golden")).sort
     snapshots = all_golden.count { |path| !path.ends_with?(".golden.new") && !path.ends_with?(".golden.meta") }
     pending = pending_snapshots(search_dir).size
@@ -596,11 +628,11 @@ module Golden
   end
 
   def self.dir=(dir : String)
-    @@settings.dir = dir
+    settings.dir = dir
   end
 
   def self.dir : String
-    @@settings.dir
+    settings.dir
   end
 
   macro assert_snapshot(*args)
@@ -693,7 +725,7 @@ module Golden
     external = pending_dir
     return golden_path + ".new" unless external
 
-    base = dir || @@settings.dir
+    base = dir || settings.dir
     relative = relative_to_dir(golden_path, base)
     if relative.split(File::SEPARATOR).includes?("..")
       raise "GOLDEN_PENDING_DIR is set but snapshot path #{golden_path} " \
@@ -708,7 +740,7 @@ module Golden
     external = pending_dir
     return pending_path.rchop(".new") unless external
 
-    base = dir || @@settings.dir
+    base = dir || settings.dir
     prefix = external.ends_with?(File::SEPARATOR) ? external : external + File::SEPARATOR
     unless pending_path.starts_with?(prefix)
       raise "pending snapshot #{pending_path} is outside GOLDEN_PENDING_DIR #{external}"
@@ -729,13 +761,13 @@ module Golden
   end
 
   def self.pending_snapshots(dir : String? = nil) : Array(String)
-    search_dir = dir || @@settings.dir
+    search_dir = dir || settings.dir
     root = pending_dir || search_dir
     Dir.glob(File.join(root, "**/*.golden.new")).sort
   end
 
   def self.report_pending!(dir : String? = nil) : String
-    search_dir = dir || @@settings.dir
+    search_dir = dir || settings.dir
     pending = pending_snapshots(search_dir)
     inline = pending_inline_snapshots(search_dir)
     return "" if pending.empty? && inline.empty?
@@ -799,7 +831,7 @@ module Golden
   end
 
   def self.accept_all!(dir : String? = nil) : Array(String)
-    search_dir = dir || @@settings.dir
+    search_dir = dir || settings.dir
     pending = pending_snapshots(search_dir)
     pending.each do |pending_path|
       promote_pending!(pending_path, dir: search_dir)
@@ -808,7 +840,7 @@ module Golden
   end
 
   def self.reject_all!(dir : String? = nil) : Array(String)
-    search_dir = dir || @@settings.dir
+    search_dir = dir || settings.dir
     pending = pending_snapshots(search_dir)
     pending.each { |pending_path| discard_pending!(pending_path) }
     pending
@@ -816,7 +848,7 @@ module Golden
 
   def self.glob_snapshots(pattern : String, test_data_dir : String? = nil, & : String -> String)
     matches = Dir.glob(pattern).sort
-    if matches.empty? && !@@settings.allow_empty_glob?
+    if matches.empty? && !settings.allow_empty_glob?
       raise "glob pattern did not match any files: #{pattern}"
     end
     matches.each do |path|
@@ -836,13 +868,13 @@ module Golden
                          metadata_line : Int32? = nil, expression : String? = nil,
                          source_file : String? = nil, input_file : String? = nil,
                          module_name : String? = nil)
-    dir = test_data_dir || @@settings.dir
+    dir = test_data_dir || settings.dir
     full_name = compose_snapshot_name(test_name, module_name)
     golden_path = File.join(dir, "#{full_name}.golden")
     pending_path = pending_snapshot_path(golden_path, dir)
     output_str = output.is_a?(Bytes) ? String.new(output) : output
     processed_output = process_output(output_str)
-    if (ser_name = @@settings.serializer) && (ser = @@serializers[ser_name]?)
+    if (ser_name = settings.serializer) && (ser = @@serializers[ser_name]?)
       processed_output = ser.call(processed_output)
     end
     check_duplicate!(full_name, processed_output)
@@ -889,7 +921,7 @@ module Golden
 
     record_inline_pending(file, line, name, wanted, observed)
 
-    if @@settings.update_mode.always?
+    if settings.update_mode.always?
       pending = InlineSnapshotPending.new(file, line, name, wanted, observed, Time.utc.to_rfc3339)
       result = patch_inline_pending(pending, root)
       if result.patched?
@@ -927,7 +959,7 @@ module Golden
 
   # Path of the pending inline registry, stored under the snapshot directory.
   def self.inline_pending_path(dir : String? = nil) : String
-    File.join(dir || @@settings.dir, ".golden-inline.json")
+    File.join(dir || settings.dir, ".golden-inline.json")
   end
 
   def self.pending_inline_snapshots(dir : String? = nil) : Array(InlineSnapshotPending)
@@ -1236,7 +1268,7 @@ module Golden
   end
 
   private def self.guard_inline_duplicate!(file : String, line : Int32)
-    return if @@settings.allow_duplicates?
+    return if settings.allow_duplicates?
     key = "#{file}:#{line}"
     unless @@inline_seen.add?(key)
       raise "inline snapshot assertion at #{file}:#{line} ran more than once; " \
@@ -1245,7 +1277,7 @@ module Golden
   end
 
   private def self.effective_update_mode : UpdateMode
-    @@settings.update_mode
+    settings.update_mode
   end
 
   private def self.ci? : Bool
@@ -1304,18 +1336,18 @@ module Golden
     fields["name"] = JSON::Any.new(name)
     fields["created_at"] = JSON::Any.new(Time.utc.to_rfc3339)
     fields["line"] = line ? JSON::Any.new(line.to_i64) : JSON::Any.new(nil)
-    unless @@settings.omit_expression?
+    unless settings.omit_expression?
       if exp = expression
         fields["expression"] = JSON::Any.new(exp)
       end
     end
-    if desc = @@settings.description
+    if desc = settings.description
       fields["description"] = JSON::Any.new(desc)
     end
-    if inf = @@settings.info
+    if inf = settings.info
       fields["info"] = JSON::Any.new(inf)
     end
-    if inp = input_file || @@settings.input_file
+    if inp = input_file || settings.input_file
       fields["input_file"] = JSON::Any.new(inp)
     end
     if src = relative_source(source_file)
@@ -1337,7 +1369,7 @@ module Golden
   end
 
   def self.snapshot_metadata(name : String, test_data_dir : String? = nil) : Hash(String, JSON::Any)?
-    dir = test_data_dir || @@settings.dir
+    dir = test_data_dir || settings.dir
     full_name = compose_snapshot_name(name, nil)
     meta_path = File.join(dir, "#{full_name}.golden.meta")
     return unless File.exists?(meta_path)
@@ -1346,21 +1378,21 @@ module Golden
 
   private def self.compose_snapshot_name(test_name : String, module_name : String?) : String
     name = test_name
-    if @@settings.prepend_module_to_snapshot?
+    if settings.prepend_module_to_snapshot?
       if mod = module_name
         unless mod.empty? || name.starts_with?(mod + "/")
           name = File.join(mod, name)
         end
       end
     end
-    unless @@settings.snapshot_suffix.empty?
-      name = "#{name}@#{@@settings.snapshot_suffix}"
+    unless settings.snapshot_suffix.empty?
+      name = "#{name}@#{settings.snapshot_suffix}"
     end
     @@group.empty? ? name : File.join(@@group, name)
   end
 
   private def self.check_duplicate!(name : String, content : String)
-    return unless @@settings.allow_duplicates?
+    return unless settings.allow_duplicates?
     if previous = @@duplicate_snapshots[name]?
       unless previous == content
         raise "snapshot assertion for '#{name}' does not match the previous snapshot in the allow-duplicates block"
@@ -1371,10 +1403,10 @@ module Golden
   end
 
   def self.apply_path_redactions(output : String) : String
-    return output if @@settings.path_redactions.empty?
+    return output if settings.path_redactions.empty?
     begin
       parsed = JSON.parse(output)
-      @@settings.path_redactions.each do |redaction|
+      settings.path_redactions.each do |redaction|
         parsed = redact_json(parsed, redaction.segments, redaction.transform, [] of PathItem)
       end
       parsed.to_pretty_json
@@ -1650,11 +1682,11 @@ module Golden
 
   private def self.process_output(input : String) : String
     result = input
-    if @@settings.strip_ansi_escape_codes?
+    if settings.strip_ansi_escape_codes?
       result = strip_ansi_escape_codes(result)
     end
-    @@settings.redactions.each { |redaction| result = redaction.apply(result) }
-    @@settings.filters.each { |filter| result = filter.call(result) }
+    settings.redactions.each { |redaction| result = redaction.apply(result) }
+    settings.filters.each { |filter| result = filter.call(result) }
     result
   end
 
@@ -1668,11 +1700,11 @@ module Golden
   # the objects selected by `sort_selector`.
   def self.format_json(value) : String
     json = value.to_pretty_json
-    if selector = @@settings.sort_selector
+    if selector = settings.sort_selector
       sorted = redact_json(JSON.parse(json), parse_selectors(selector),
         sorted_redaction.transform, [] of PathItem)
       sorted.to_pretty_json
-    elsif @@settings.sort_maps?
+    elsif settings.sort_maps?
       sort_json_maps(json)
     else
       json
@@ -1697,7 +1729,7 @@ module Golden
   end
 
   private def self.compare_outputs(expected : String, actual : String) : Bool
-    if cmp = @@settings.comparator
+    if cmp = settings.comparator
       cmp.matches?(expected, actual)
     else
       expected == actual
@@ -1833,9 +1865,9 @@ module Golden
     source = source_file || meta_string(meta, "source_file")
     line = metadata_line || meta_int(meta, "line")
     input = input_file || meta_string(meta, "input_file")
-    expr = @@settings.omit_expression? ? nil : (expression || meta_string(meta, "expression"))
-    description = @@settings.description || meta_string(meta, "description")
-    info = @@settings.info || meta_string(meta, "info")
+    expr = settings.omit_expression? ? nil : (expression || meta_string(meta, "expression"))
+    description = settings.description || meta_string(meta, "description")
+    info = settings.info || meta_string(meta, "info")
     description = nil if description.try(&.empty?)
     String.build do |io|
       io << summary_header(golden_path, name, source, line, input)

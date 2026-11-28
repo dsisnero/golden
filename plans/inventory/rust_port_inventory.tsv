@@ -444,12 +444,12 @@ insta/src/settings.rs::method::Settings.add_redaction	method	ported	src/golden.c
 insta/src/settings.rs::method::Settings.add_redaction_impl	method	skipped	-	internal helper
 insta/src/settings.rs::method::Settings.allow_empty_glob	method	ported	src/golden.cr::class::Settings	Settings.allow_empty_glob property
 insta/src/settings.rs::method::Settings.apply_redactions	method	ported	src/golden.cr::method::Golden.process_output	redactions run in process_output
-insta/src/settings.rs::method::Settings.bind	method	partial	src/golden.cr::method::Golden.with_settings	no thread-local binding; scoped settings only
+insta/src/settings.rs::method::Settings.bind	method	ported	src/golden.cr::method::Golden.with_settings	per-fiber binding consulted by Golden.settings
 insta/src/settings.rs::method::Settings.bind_async	method	skipped	-	async settings binding is not ported
 insta/src/settings.rs::method::Settings.bind_to_scope	method	skipped	-	async settings binding is not ported
 insta/src/settings.rs::method::Settings.clear_filters	method	ported	src/golden.cr::method::Golden.clear_filters	Golden.clear_filters
 insta/src/settings.rs::method::Settings.clear_redactions	method	ported	src/golden.cr::method::Golden.clear_redactions	Golden.clear_redactions
-insta/src/settings.rs::method::Settings.clone_current	method	partial	src/golden.cr::method::Golden.with_settings	scoped settings save and restore
+insta/src/settings.rs::method::Settings.clone_current	method	ported	src/golden.cr::method::Golden.clone_settings	clones the current fiber's settings
 insta/src/settings.rs::method::Settings.comparator	method	ported	src/golden.cr::class::Settings	Settings.comparator
 insta/src/settings.rs::method::Settings.default	method	ported	src/golden.cr::method::Settings.initialize	default settings
 insta/src/settings.rs::method::Settings.description	method	ported	src/golden.cr::class::Settings	Settings.description property

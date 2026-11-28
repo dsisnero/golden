@@ -77,6 +77,11 @@
   info body (under an `Info:` label) from the assertion settings or the
   `.golden.meta` sidecar, matching insta's `print_info`; `omit_expression`
   hides the expression line and an empty description is skipped
+- settings are bound per fiber: `with_settings` and `allow_duplicates` keep
+  their cloned `Settings` on a fiber-local stack instead of swapping a global,
+  so interleaved fibers no longer observe each other's `dir`, filters,
+  redactions, update mode, or other overrides; `Golden.settings` falls back to
+  the global settings for fibers without a binding
 - path selectors can redact object keys through the synthetic `$key` segment
   (`.hm.$key`, `.users.*.$key`, `**.$key`); dynamic key redactions receive the
   key text and `.$key` path, and non-string replacements are stringified
