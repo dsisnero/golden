@@ -73,6 +73,10 @@
   prints (`Snapshot file`, `Snapshot`, `Source: path:line`, `Input file`),
   falling back to the `.golden.meta` sidecar and showing paths relative to the
   current directory
+- the snapshot summary also prints `Expression:`, the `description`, and the
+  info body (under an `Info:` label) from the assertion settings or the
+  `.golden.meta` sidecar, matching insta's `print_info`; `omit_expression`
+  hides the expression line and an empty description is skipped
 - path selectors can redact object keys through the synthetic `$key` segment
   (`.hm.$key`, `.users.*.$key`, `**.$key`); dynamic key redactions receive the
   key text and `.$key` path, and non-string replacements are stringified

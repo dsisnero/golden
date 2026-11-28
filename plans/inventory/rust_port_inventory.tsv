@@ -399,7 +399,7 @@ insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.finalize	method	parti
 insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.localize_path	method	skipped	-	cargo workspace path helper
 insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.new_snapshot	method	partial	src/golden.cr::method::Golden.handle_unseen	first-run staging
 insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.prepare	method	partial	src/golden.cr::method::Golden.require_equal	single-pass assertion runtime
-insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.print_snapshot_info	method	partial	src/golden.cr::method::Golden.unified_diff	diff printed on mismatch
+insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.print_snapshot_info	method	ported	src/golden.cr::method::Golden.snapshot_summary	summary with expression, description and info printed before mismatch diffs
 insta/src/runtime.rs::method::SnapshotAssertionContext<'a>.update_snapshot	method	partial	src/golden.cr::method::Golden.handle_pending	pending staging
 insta/src/runtime.rs::method::SnapshotValue<'a>.from	method	partial	src/golden.cr::method::Golden.require_equal	values are String or Bytes
 insta/src/serialization.rs::class::Pretty	class	skipped	-	Crystal stdlib JSON and YAML replace the content serializer
@@ -508,7 +508,7 @@ insta/src/snapshot.rs::method::MetaData.expression	method	ported	src/golden.cr::
 insta/src/snapshot.rs::method::MetaData.from_content	method	skipped	-	content model collapsed to String or Bytes
 insta/src/snapshot.rs::method::MetaData.get_relative_source	method	ported	src/golden.cr::method::Golden.write_metadata	source_file stored relative to the project root
 insta/src/snapshot.rs::method::MetaData.input_file	method	ported	src/golden.cr::method::Golden.write_metadata	input_file stored in the meta sidecar
-insta/src/snapshot.rs::method::MetaData.private_info	method	partial	src/golden.cr::method::Golden.write_metadata	info stored without a privacy flag
+insta/src/snapshot.rs::method::MetaData.private_info	method	ported	src/golden.cr::method::Golden.snapshot_summary	info read from settings or the meta sidecar
 insta/src/snapshot.rs::method::MetaData.source	method	ported	src/golden.cr::method::Golden.write_metadata	source_file stored in the meta sidecar
 insta/src/snapshot.rs::method::MetaData.trim_for_persistence	method	skipped	-	metadata lives in a sidecar, not a snapshot header
 insta/src/snapshot.rs::method::PendingInlineSnapshot.as_content	method	skipped	-	content model collapsed to String or Bytes

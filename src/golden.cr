@@ -857,7 +857,7 @@ module Golden
       write_metadata(golden_path, full_name, metadata_line,
         expression: expression, source_file: source_file, input_file: input_file)
     in UpdateMode::No
-      compare_strict(golden_path, processed_output, full_name, metadata_line, source_file, input_file)
+      compare_strict(golden_path, processed_output, full_name, metadata_line, source_file, input_file, expression)
     in UpdateMode::New
       handle_pending(golden_path, pending_path, processed_output,
         full_name, metadata_line, expression, source_file, input_file)
@@ -866,7 +866,7 @@ module Golden
         full_name, metadata_line, expression, source_file, input_file)
     in UpdateMode::Auto
       if ci?
-        compare_strict(golden_path, processed_output, full_name, metadata_line, source_file, input_file)
+        compare_strict(golden_path, processed_output, full_name, metadata_line, source_file, input_file, expression)
       else
         handle_pending(golden_path, pending_path, processed_output,
           full_name, metadata_line, expression, source_file, input_file)
@@ -1706,7 +1706,8 @@ module Golden
 
   private def self.compare_strict(golden_path : String, output : String,
                                   test_name : String? = nil, metadata_line : Int32? = nil,
-                                  source_file : String? = nil, input_file : String? = nil)
+                                  source_file : String? = nil, input_file : String? = nil,
+                                  expression : String? = nil)
     unless File.exists?(golden_path)
       raise "No golden file found at #{golden_path}. Set update mode to Always or New to create it."
     end
@@ -1716,7 +1717,7 @@ module Golden
     out_str = normalize(output)
 
     unless compare_outputs(golden_str, out_str)
-      summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file)
+      summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file, expression)
       raise mismatch_error(golden_path, golden_str, out_str, summary)
     end
   end
@@ -1742,7 +1743,7 @@ module Golden
       if force_pass?
         return
       end
-      summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file)
+      summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file, expression)
       raise mismatch_error(golden_path, golden_str, out_str, summary)
     else
       write_file(pending_path, output)
@@ -1750,7 +1751,7 @@ module Golden
       if force_pass?
         return
       end
-      summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file)
+      summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file, expression)
       raise "#{summary}\nNew golden file: #{golden_path}. Run with GOLDEN_UPDATE=1 or cargo-insta to accept."
     end
   end
@@ -1788,7 +1789,7 @@ module Golden
 
     write_file(pending_path, output)
     write_pending_metadata(pending_path + ".meta", test_name, metadata_line, expression, source_file, input_file)
-    summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file)
+    summary = snapshot_summary(golden_path, test_name, metadata_line, source_file, input_file, expression)
     raise mismatch_error(golden_path, golden_str, out_str, summary)
   end
 
@@ -1820,25 +1821,30 @@ module Golden
   end
 
   # Renders the per-snapshot header insta prints before a diff
-  # (`output.rs::print_snapshot_summary`): file, name, source, and input file.
+  # (`output.rs::print_snapshot_summary` plus `output.rs::print_info`): file,
+  # name, source, input file, expression, description, and info body.
   # Falls back to the `.golden.meta` sidecar when the assertion did not pass
-  # source information.
+  # the values.
   private def self.snapshot_summary(golden_path : String, test_name : String?,
                                     metadata_line : Int32?, source_file : String?,
-                                    input_file : String?) : String
+                                    input_file : String?, expression : String? = nil) : String
+    meta = sidecar_metadata(golden_path)
     name = test_name || File.basename(golden_path, ".golden")
-    source = source_file
-    line = metadata_line
-    input = input_file
-    if source.nil? && File.exists?(golden_path + ".meta")
-      begin
-        meta = JSON.parse(File.read(golden_path + ".meta"))
-        source = meta["source_file"]?.try(&.as_s?)
-        line ||= meta["line"]?.try(&.as_i?)
-        input ||= meta["input_file"]?.try(&.as_s?)
-      rescue
-      end
+    source = source_file || meta_string(meta, "source_file")
+    line = metadata_line || meta_int(meta, "line")
+    input = input_file || meta_string(meta, "input_file")
+    expr = @@settings.omit_expression? ? nil : (expression || meta_string(meta, "expression"))
+    description = @@settings.description || meta_string(meta, "description")
+    info = @@settings.info || meta_string(meta, "info")
+    description = nil if description.try(&.empty?)
+    String.build do |io|
+      io << summary_header(golden_path, name, source, line, input)
+      io << summary_details(expr, description, info)
     end
+  end
+
+  private def self.summary_header(golden_path : String, name : String, source : String?,
+                                  line : Int32?, input : String?) : String
     String.build do |io|
       io << "Snapshot file: " << display_path(golden_path) << "\n"
       io << "Snapshot: " << name << "\n"
@@ -1849,6 +1855,36 @@ module Golden
       end
       io << "Input file: " << input << "\n" if input
     end
+  end
+
+  private def self.summary_details(expression : String?, description : String?,
+                                   info : String?) : String
+    String.build do |io|
+      io << "Expression: " << expression << "\n" if expression
+      io << description << "\n" if description
+      if info
+        io << "Info:\n"
+        io << info << "\n" unless info.empty?
+      end
+    end
+  end
+
+  # Reads the `.golden.meta` sidecar next to a snapshot, or nil when it is
+  # missing or unreadable.
+  private def self.sidecar_metadata(golden_path : String) : Hash(String, JSON::Any)?
+    meta_path = golden_path + ".meta"
+    return unless File.exists?(meta_path)
+    JSON.parse(File.read(meta_path)).as_h
+  rescue
+    nil
+  end
+
+  private def self.meta_string(meta : Hash(String, JSON::Any)?, key : String) : String?
+    meta.try(&.[key]?).try(&.as_s?)
+  end
+
+  private def self.meta_int(meta : Hash(String, JSON::Any)?, key : String) : Int32?
+    meta.try(&.[key]?).try(&.as_i?)
   end
 
   # Strips the current directory so snapshot paths read like upstream's

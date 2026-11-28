@@ -198,6 +198,50 @@ describe Golden do
         message.should contain("Source: spec/from_meta_spec.cr:42")
       end
 
+      it "includes the expression, description, and info in the summary" do
+        File.write(File.join(temp_dir, "info_summary.golden"), "expected")
+        error = expect_raises(Exception, /output does not match/) do
+          Golden.with_settings(update_mode: Golden::UpdateMode::No, dir: temp_dir,
+            description: "users list", info: "generated from API") do
+            Golden.require_equal("info_summary", "wrong", expression: "users.map(&.name)")
+          end
+        end
+        message = error.message || ""
+        message.should contain("Expression: users.map(&.name)")
+        message.should contain("\nusers list\n")
+        message.should contain("Info:\ngenerated from API\n")
+        (message.index("Expression:") || 0).should be < (message.index("output does not match") || 0)
+      end
+
+      it "falls back to the metadata sidecar for expression, description, and info" do
+        File.write(File.join(temp_dir, "meta_info.golden"), "expected")
+        File.write(File.join(temp_dir, "meta_info.golden.meta"),
+          %({"name":"meta_info","expression":"value","description":"from meta","info":"sidecar info"}))
+        error = expect_raises(Exception, /output does not match/) do
+          Golden.with_settings(update_mode: Golden::UpdateMode::No, dir: temp_dir) do
+            Golden.require_equal("meta_info", "wrong")
+          end
+        end
+        message = error.message || ""
+        message.should contain("Expression: value")
+        message.should contain("\nfrom meta\n")
+        message.should contain("Info:\nsidecar info\n")
+      end
+
+      it "omits the expression line when omit_expression is set" do
+        File.write(File.join(temp_dir, "omit_expression.golden"), "expected")
+        File.write(File.join(temp_dir, "omit_expression.golden.meta"),
+          %({"name":"omit_expression","expression":"value"}))
+        error = expect_raises(Exception, /output does not match/) do
+          Golden.with_settings(update_mode: Golden::UpdateMode::No, dir: temp_dir,
+            omit_expression: true) do
+            Golden.require_equal("omit_expression", "wrong", expression: "value")
+          end
+        end
+        message = error.message || ""
+        message.should_not contain("Expression:")
+      end
+
       it "does not create .new file on mismatch" do
         File.write(File.join(temp_dir, "no_new_test.golden"), "expected")
         Golden.with_settings(update_mode: Golden::UpdateMode::No, dir: temp_dir) do
@@ -247,6 +291,19 @@ describe Golden do
         message.should contain("Snapshot file: #{temp_dir}/brand_new.golden")
         message.should contain("Snapshot: brand_new")
         message.should contain("Source: spec/new_spec.cr:7")
+      end
+
+      it "includes expression, description, and info for new snapshots" do
+        error = expect_raises(Exception, /New golden file/) do
+          Golden.with_settings(update_mode: Golden::UpdateMode::Auto, dir: temp_dir,
+            description: "new snapshot", info: "context body") do
+            Golden.require_equal("new_with_info", "content", expression: "value")
+          end
+        end
+        message = error.message || ""
+        message.should contain("Expression: value")
+        message.should contain("\nnew snapshot\n")
+        message.should contain("Info:\ncontext body\n")
       end
 
       it "writes .snap.new and raises for changed snapshot" do
